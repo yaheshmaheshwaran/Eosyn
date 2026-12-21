@@ -16,23 +16,28 @@ import requests
 
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
-BATCH_SIZE = int(os.environ.get("SUMMARY_BATCH_SIZE", "15"))
+BATCH_SIZE = int(os.environ.get("SUMMARY_BATCH_SIZE", "10"))
 MAX_BATCHES = int(os.environ.get("SUMMARY_MAX_BATCHES", "6"))
 GEMINI_GAP_SECONDS = 13  # free tier allows only a few requests per minute
+# Bump this when the summary style changes: older summaries are then written again.
+SUMMARY_VERSION = 2
 
-PROMPT = """You write short news summaries for university students who follow AI.
-For each item below, write ONE or TWO plain-English sentences (at most 40 words) that say
-what happened and why it matters. Use only facts in the item's text; never invent numbers,
-names or claims. If the text is too thin, just restate the headline clearly.
+PROMPT = """You write news summaries for university students who follow AI.
+For each item below, write ONE short paragraph of 3 or 4 sentences (60 to 90 words):
+1. what happened, in plain English;
+2. the key detail (a number, a name, what is new);
+3. why it matters, for people learning about or working with AI.
+Use only facts in the item's text. Never invent numbers, names, quotes or claims; if the text
+is thin, write fewer sentences rather than guessing. No hype words, no emojis, no markdown.
 
 Return JSON only, in exactly this shape:
-{"summaries": [{"id": "<item id>", "summary": "<text>"}]}
+{"summaries": [{"id": "<item id>", "summary": "<paragraph>"}]}
 
 Items:
 """
 
 
-def excerpt(item: dict, limit: int = 220) -> str:
+def excerpt(item: dict, limit: int = 420) -> str:
     text = item.get("description") or ""
     if not text:
         return ""
@@ -45,7 +50,7 @@ def excerpt(item: dict, limit: int = 220) -> str:
 
 def _payload(batch: list[dict]) -> str:
     rows = [{"id": it["id"], "title": it["title"], "source": it["source"],
-             "text": (it.get("description") or "")[:500]} for it in batch]
+             "text": (it.get("description") or "")[:900]} for it in batch]
     return PROMPT + json.dumps(rows, ensure_ascii=False)
 
 
@@ -94,8 +99,10 @@ def summarize(items: list[dict], previous: dict[str, dict], log=print) -> dict:
     todo = []
     for it in items:
         prev = previous.get(it["id"])
-        if prev and prev.get("summary_by") in ("gemini", "groq") and prev.get("summary"):
+        if (prev and prev.get("summary_by") in ("gemini", "groq") and prev.get("summary")
+                and prev.get("summary_version") == SUMMARY_VERSION):
             it["summary"], it["summary_by"] = prev["summary"], prev["summary_by"]
+            it["summary_version"] = SUMMARY_VERSION
             stats["reused"] += 1
         else:
             todo.append(it)
@@ -139,6 +146,7 @@ def summarize(items: list[dict], previous: dict[str, dict], log=print) -> dict:
         for it in batch:
             if used and result.get(it["id"]):
                 it["summary"], it["summary_by"] = result[it["id"]], used
+                it["summary_version"] = SUMMARY_VERSION
                 stats[used] += 1
             else:
                 it["summary"], it["summary_by"] = excerpt(it), "excerpt"

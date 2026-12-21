@@ -72,6 +72,22 @@ After that it updates by itself every 3 hours.
 - GitHub pauses scheduled workflows in repos with no activity for 60 days. Any push, or one
   click on "Enable workflow" in the Actions tab, turns it back on.
 
+## 4. Run the app (Flutter, macOS and Windows)
+
+```bash
+cd "/Users/yaheshsmac/Documents/Daily news app/app"
+flutter pub get
+flutter run -d macos
+```
+
+- **Toggles:** the five chips at the top. Your choice is remembered.
+- **Widget mode:** the picture-in-picture button turns the app into a small window that sits in the top-right
+  corner of the screen. Drag it by its header, pin it on top with 📌, and go back to the full app with ⤢.
+- **Offline:** the last news download is saved and shown when you have no connection.
+- **Settings (⚙):** how often to refresh, and the news feed address.
+
+Tests: `flutter test` (in `app/`).
+
 ## news.json format (version 1)
 
 ```json

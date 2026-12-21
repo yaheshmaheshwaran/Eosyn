@@ -44,7 +44,7 @@ _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 
 
-def clean_text(text: str | None, limit: int = 600) -> str:
+def clean_text(text: str | None, limit: int = 1200) -> str:
     if not text:
         return ""
     text = html.unescape(_TAG_RE.sub(" ", text))
@@ -79,9 +79,11 @@ def parse_feed_bytes(content: bytes) -> list[dict]:
         link = entry.get("link")
         if not title or not link:
             continue
-        desc = entry.get("summary") or ""
-        if not desc and entry.get("content"):
-            desc = entry["content"][0].get("value", "")
+        # Some feeds (e.g. Google's) put an image caption in <description> and the
+        # real text in <content>; use whichever has more text.
+        candidates = [entry.get("summary") or ""]
+        candidates += [c.get("value", "") for c in entry.get("content", []) or []]
+        desc = max(candidates, key=lambda t: len(clean_text(t, 2000)))
         items.append({
             "title": title,
             "url": link,

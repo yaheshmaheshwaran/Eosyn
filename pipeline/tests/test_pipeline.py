@@ -37,6 +37,7 @@ def raw(title, url, hours_ago=1, desc="", engagement=0.0):
 
 CONFIG = json.loads((Path(__file__).resolve().parents[1] / "sources.json").read_text())
 LEADERS = P.build_leader_re(CONFIG["leaders"])
+P.configure_logos(CONFIG)
 
 
 class TestRules(unittest.TestCase):
@@ -92,10 +93,48 @@ class TestRules(unittest.TestCase):
         topics = ["robots", "chips", "tutors", "search", "coding", "music", "video", "health"]
         items = [P.normalize(raw(f"AI {w} essay sparks debate", f"https://blog{i}.com", engagement=3.2), hn, LEADERS, NOW)
                  for i, w in enumerate(topics)]
-        items.append(P.normalize(raw("Introducing our new reasoning tool", "https://openai.com/t", hours_ago=60), prim, LEADERS, NOW))
+        items.append(P.normalize(raw("Introducing our new reasoning tool", "https://openai.com/t", hours_ago=24), prim, LEADERS, NOW))
         out = P.rank_and_cap(P.dedupe(items), ["updates"], NOW)
         self.assertEqual(out[0]["source"], "OpenAI")
         self.assertEqual(sum(1 for o in out if o["source"] == "Hacker News"), P.PER_SOURCE_CAP)
+
+    def test_fresh_news_beats_old_official_post(self):
+        press = {"id": "p", "name": "Press", "trust": "press", "categories": ["updates"]}
+        prim = {"id": "o", "name": "OpenAI", "trust": "primary", "categories": ["updates"]}
+        old = P.normalize(raw("Introducing our new reasoning tool", "https://openai.com/t", hours_ago=96), prim, LEADERS, NOW)
+        fresh = P.normalize(raw("Startup ships AI tutor for schools", "https://press.com/t", hours_ago=3), press, LEADERS, NOW)
+        self.assertGreater(P.score(fresh, NOW), P.score(old, NOW))
+
+    def test_description_prefers_longer_content(self):
+        feed = b"""<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>t</title>
+<item><title>Gemini news</title><link>https://g.com/1</link><description>Logo on a blue background</description>
+<content:encoded>&lt;p&gt;Google today released a new Gemini model that is faster and better at code.&lt;/p&gt;</content:encoded></item></channel></rss>"""
+        self.assertTrue(fetchers.parse_feed_bytes(feed)[0]["description"].startswith("Google today released"))
+
+    def test_logo_from_company_in_headline(self):
+        press = {"id": "tc", "name": "TechCrunch", "type": "rss", "trust": "press", "categories": ["updates"]}
+        it = P.normalize(raw("Why Google's Gemini beats OpenAI on maths", "https://techcrunch.com/x"), press, LEADERS, NOW)
+        self.assertEqual(it["company"], "Google")
+        self.assertIn("domain=google.com", it["logo"])
+        it = P.normalize(raw("Anthropic launches Claude 6 for students", "https://techcrunch.com/y"), press, LEADERS, NOW)
+        self.assertIn("domain=anthropic.com", it["logo"])
+
+    def test_logo_falls_back_to_source_and_orgs(self):
+        press = {"id": "tc", "name": "TechCrunch", "type": "rss", "trust": "press", "categories": ["updates"]}
+        it = P.normalize(raw("The quiet rise of AI tutors", "https://techcrunch.com/z"), press, LEADERS, NOW)
+        self.assertIsNone(it["company"])
+        self.assertIn("domain=techcrunch.com", it["logo"])
+        hf = {"id": "hf", "name": "Hugging Face Trending", "type": "hf_trending", "trust": "community", "categories": ["models"]}
+        it = P.normalize(raw("deepseek-ai/DeepSeek-V5 is trending", "https://huggingface.co/deepseek-ai/DeepSeek-V5"), hf, LEADERS, NOW)
+        self.assertIn("domain=deepseek.com", it["logo"])
+        yt = {"id": "yt", "name": "Lex Fridman", "type": "youtube", "trust": "press", "categories": ["podcasts"]}
+        r = raw("Episode 500: the future of robots", "https://youtube.com/watch?v=1")
+        r["image"] = "https://i.ytimg.com/vi/1/hqdefault.jpg"
+        self.assertEqual(P.normalize(r, yt, LEADERS, NOW)["logo"], "https://i.ytimg.com/vi/1/hqdefault.jpg")
+
+    def test_meta_word_is_case_sensitive(self):
+        self.assertIsNone(P.find_company("A meta-analysis of tutoring studies"))
+        self.assertEqual(P.find_company("Meta releases Llama 5")[0], "Meta")
 
     def test_canonical_url(self):
         self.assertEqual(P.canonical_url("http://www.x.com/a/?utm_source=1&id=2"), "https://x.com/a?id=2")
@@ -119,13 +158,23 @@ class TestSummaries(unittest.TestCase):
 
     def test_reuse_and_gemini(self):
         items = self.items()
-        prev = {"id0": {"summary": "old", "summary_by": "gemini"}}
+        prev = {"id0": {"summary": "old", "summary_by": "gemini", "summary_version": S.SUMMARY_VERSION}}
         fake = {"summaries": [{"id": "id1", "summary": "AI one"}, {"id": "id2", "summary": "AI two"}]}
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k", "GROQ_API_KEY": ""}), \
              mock.patch.object(S, "_gemini", return_value=S._parse(json.dumps(fake))):
             stats = S.summarize(items, prev, log=lambda *_: None)
         self.assertEqual(stats, {"reused": 1, "gemini": 2, "groq": 0, "excerpt": 0})
         self.assertEqual(items[0]["summary"], "old")
+        self.assertEqual(items[1]["summary_version"], S.SUMMARY_VERSION)
+
+    def test_old_style_summary_is_rewritten(self):
+        items = self.items()
+        prev = {"id0": {"summary": "short old one", "summary_by": "gemini"}}  # no version = old style
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k", "GROQ_API_KEY": ""}), \
+             mock.patch.object(S, "_gemini", return_value={"id0": "new paragraph", "id1": "b", "id2": "c"}):
+            stats = S.summarize(items, prev, log=lambda *_: None)
+        self.assertEqual(stats["reused"], 0)
+        self.assertEqual(items[0]["summary"], "new paragraph")
 
     def test_fallback_to_groq(self):
         items = self.items()

@@ -20,6 +20,8 @@
   .item a:hover { color:var(--accent); }
   .meta { color:var(--muted); font-size:12px; margin-top:2px; }
   .sum { margin:6px 0 0; font-size:14px; }
+  .row { display:flex; gap:12px; }
+  .logo { width:32px; height:32px; border-radius:8px; object-fit:cover; background:var(--line); flex-shrink:0; }
   .tag { display:inline-block; font-size:11px; color:var(--accent); margin-right:6px; }
   .empty { color:var(--muted); padding:24px 0; }
 </style>
@@ -50,12 +52,14 @@ function render() {
     `<button class="chip ${on.has(c.id) ? "on" : ""}" data-id="${c.id}">${esc(c.name)}</button>`).join("");
   const items = data.items.filter(i => i.categories.some(c => on.has(c)));
   document.getElementById("list").innerHTML = items.length ? items.map(i => `
-    <div class="item">
+    <div class="item"><div class="row">
+      ${i.logo ? `<img class="logo" src="${esc(i.logo)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : ""}
+      <div>
       <div>${i.categories.filter(c => on.has(c)).map(c => `<span class="tag">${esc(names[c])}</span>`).join("")}</div>
       <a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>
       <div class="meta">${esc(i.source)} · ${ago(i.published)}${i.also_covered_by.length ? " · also covered by " + i.also_covered_by.length : ""}</div>
       ${i.summary ? `<p class="sum">${esc(i.summary)}</p>` : ""}
-    </div>`).join("") : `<div class="empty">Turn on a category above.</div>`;
+    </div></div></div>`).join("") : `<div class="empty">Turn on a category above.</div>`;
 }
 
 document.getElementById("chips").addEventListener("click", e => {

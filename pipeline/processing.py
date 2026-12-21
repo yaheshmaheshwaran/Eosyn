@@ -62,6 +62,57 @@ def find_leaders(text: str, leader_res) -> list[str]:
     return [name for name, pat in leader_res if pat.search(text)]
 
 
+# --- logos -----------------------------------------------------------------
+
+LOGO_URL = "https://www.google.com/s2/favicons?domain={domain}&sz=128"
+_EXTRA_ORG_DOMAINS = {  # OpenRouter provider ids that differ from Hugging Face org names
+    "anthropic": "anthropic.com", "x-ai": "x.ai", "qwen": "qwen.ai", "deepseek": "deepseek.com",
+    "cohere": "cohere.com", "amazon": "amazon.com", "perplexity": "perplexity.ai", "meta": "meta.com",
+    "nousresearch": "nousresearch.com", "inception": "inceptionlabs.ai", "z-ai": "z.ai", "minimax": "minimax.io",
+}
+_companies: list[tuple[str, str, re.Pattern]] = []
+_org_domains: dict[str, str] = {}
+
+
+def configure_logos(config: dict) -> None:
+    """Load the company list and org->domain map from sources.json."""
+    _companies.clear()
+    for c in config.get("companies", []):
+        pattern = re.compile(r"\b(" + "|".join(c["aliases"]) + r")\b")
+        _companies.append((c["name"], c["domain"], pattern))
+    _org_domains.clear()
+    _org_domains.update({k.lower(): v for k, v in _EXTRA_ORG_DOMAINS.items()})
+    _org_domains.update({k.lower(): v for k, v in config.get("hf_orgs", {}).items()})
+
+
+def find_company(title: str) -> tuple[str, str] | None:
+    """The company named earliest in the headline, e.g. 'Google' in "Google's Gemini ..."."""
+    best = None
+    for name, domain, pat in _companies:
+        m = pat.search(title)
+        if m and (best is None or m.start() < best[0]):
+            best = (m.start(), name, domain)
+    return (best[1], best[2]) if best else None
+
+
+def pick_logo(raw: dict, src: dict) -> tuple[str, str, str | None]:
+    """Returns (logo_url, logo_name, company)."""
+    company = find_company(raw["title"])
+    if company:
+        return LOGO_URL.format(domain=company[1]), company[0], company[0]
+    host = urlsplit(raw["url"]).netloc.lower().removeprefix("www.")
+    if src.get("type") in ("hf_trending", "openrouter"):
+        parts = urlsplit(raw["url"]).path.strip("/").split("/")
+        org = parts[0].lower() if parts and parts[0] else ""
+        domain = _org_domains.get(org)
+        if domain:
+            return LOGO_URL.format(domain=domain), org, None
+        return LOGO_URL.format(domain=host), src["name"], None
+    if src.get("type") == "youtube" and raw.get("image"):
+        return raw["image"], src["name"], None  # video thumbnail
+    return LOGO_URL.format(domain=host or "news.google.com"), src["name"], None
+
+
 # --- URL / id helpers ------------------------------------------------------
 
 _TRACKING = re.compile(r"^(utm_|ref$|ref_|fbclid|gclid|mc_|cmpid|source$)")
@@ -133,8 +184,12 @@ def normalize(raw: dict, src: dict, leader_res, now: datetime) -> dict | None:
     elif leaders:
         cats.add("leaders")  # e.g. a podcast interview with Jensen Huang
 
+    logo, logo_name, company = pick_logo(raw, src)
     return {
         "id": item_id(raw["url"]),
+        "logo": logo,
+        "logo_name": logo_name,
+        "company": company,
         "title": raw["title"],
         "url": raw["url"],
         "source": src["name"],
@@ -186,8 +241,8 @@ def dedupe(items: list[dict]) -> list[dict]:
 def score(item: dict, now: datetime) -> float:
     age_h = max((now - item["published"]).total_seconds() / 3600, 0)
     coverage = min(len(item["also_covered_by"]), 4) * 0.75
-    recency = 2.0 * math.exp(-age_h / 48)
-    popularity = min(item["engagement"], 3.0) * 0.3  # popularity helps, but never beats trust
+    recency = 3.0 * math.exp(-age_h / 36)  # a daily app: fresh news matters most
+    popularity = min(item["engagement"], 3.0) * 0.25  # popularity helps, but never beats trust
     return round(TRUST_WEIGHT[item["trust"]] + coverage + popularity + recency, 3)
 
 
@@ -223,6 +278,10 @@ def to_public(item: dict, category_order: list[str]) -> dict:
         "leaders": item["leaders"],
         "summary": item.get("summary", ""),
         "summary_by": item.get("summary_by", "excerpt"),
+        "summary_version": item.get("summary_version", 0),
+        "logo": item["logo"],
+        "logo_name": item["logo_name"],
+        "company": item["company"],
         "image": item["image"],
         "score": item["score"],
         "also_covered_by": item["also_covered_by"][:5],

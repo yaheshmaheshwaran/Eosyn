@@ -22,7 +22,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fetchers import FETCHERS, now_utc  # noqa: E402
-from processing import build_leader_re, dedupe, normalize, rank_and_cap, to_public  # noqa: E402
+from processing import build_leader_re, configure_logos, dedupe, normalize, rank_and_cap, to_public  # noqa: E402
 from summarize import summarize  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -45,6 +45,7 @@ def run(out_path: str, sources_path: str, previous: dict, per_category: int) -> 
     config = json.loads(Path(sources_path).read_text())
     category_order = [c["id"] for c in config["categories"]]
     leader_res = build_leader_re(config["leaders"])
+    configure_logos(config)
     now = now_utc()
     ctx = {"channel_ids": dict(previous.get("meta", {}).get("channel_ids", {}))}
 

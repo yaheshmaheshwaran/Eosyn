@@ -12,3 +12,12 @@ __pycache__/
 
 # macOS
 .DS_Store
+
+# Files waiting to be deleted by hand
+_to_delete/
+
+# Files waiting to be deleted by hand
+_to_delete/
+
+# Screenshots Claude sent in chat (not part of the app)
+Claude outputs/
