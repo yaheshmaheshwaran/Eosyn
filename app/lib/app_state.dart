@@ -29,20 +29,25 @@ class AppState extends ChangeNotifier {
   /// null = "All news" (every enabled category); otherwise one category.
   String? selected;
   String query = '';
+
+  /// true = only stories from the last 24 hours ("Today"); false = everything ("All").
+  bool todayOnly = false;
   Timer? _timer;
   Future<void>? _inflight;
 
   List<NewsCategory> get categories => feed?.categories ?? defaultCategories;
 
   /// Items for the current view, best first: one category if selected,
-  /// otherwise every switched-on category; then filtered by the search box.
+  /// otherwise every switched-on category; then the time range and search box.
   List<NewsItem> get visibleItems {
     final items = feed?.items ?? const <NewsItem>[];
     final sel = selected;
     final q = query.trim().toLowerCase();
+    final now = DateTime.now().toUtc();
     return items.where((i) {
       final inView = sel != null ? i.categories.contains(sel) : i.categories.any(enabled.contains);
       if (!inView) return false;
+      if (todayOnly && now.difference(i.published) > const Duration(hours: 24)) return false;
       if (q.isEmpty) return true;
       return i.title.toLowerCase().contains(q) ||
           i.summary.toLowerCase().contains(q) ||
@@ -63,6 +68,36 @@ class AppState extends ChangeNotifier {
   void setQuery(String value) {
     query = value;
     notifyListeners();
+  }
+
+  void setTodayOnly(bool value) {
+    todayOnly = value;
+    notifyListeners();
+  }
+
+  // ---- numbers for the summary cards -------------------------------------
+
+  Iterable<NewsItem> _inEnabled([String? category]) => (feed?.items ?? const <NewsItem>[])
+      .where((i) => category != null ? i.categories.contains(category) : i.categories.any(enabled.contains));
+
+  /// Stories in [category] (or all switched-on categories) published within [window].
+  int countWithin(Duration window, {String? category}) {
+    final now = DateTime.now().toUtc();
+    return _inEnabled(category).where((i) => now.difference(i.published) <= window).length;
+  }
+
+  /// How many stories arrived in each of [bins] equal slices of [span], oldest first.
+  /// Drives the small charts on the summary cards.
+  List<int> histogram({required Duration span, required int bins, String? category}) {
+    final now = DateTime.now().toUtc();
+    final out = List<int>.filled(bins, 0);
+    final slice = span.inMinutes / bins;
+    for (final i in _inEnabled(category)) {
+      final age = now.difference(i.published).inMinutes;
+      if (age < 0 || age >= span.inMinutes) continue;
+      out[bins - 1 - (age / slice).floor()]++;
+    }
+    return out;
   }
 
   int countFor(String categoryId) => feed?.items.where((i) => i.categories.contains(categoryId)).length ?? 0;

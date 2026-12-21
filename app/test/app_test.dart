@@ -106,6 +106,22 @@ void main() {
     state.dispose();
   });
 
+  test('summary numbers and the Today filter', () async {
+    final state = await makeState();
+    await state.init();
+    await state.refresh();
+    // sample: a (1h, updates+models), b (20h, startups), c (1h, podcasts)
+    expect(state.countWithin(const Duration(hours: 24)), 3);
+    expect(state.countWithin(const Duration(hours: 6)), 2);
+    expect(state.countWithin(const Duration(days: 7), category: 'models'), 1);
+    final bins = state.histogram(span: const Duration(hours: 24), bins: 12);
+    expect(bins.reduce((a, b) => a + b), 3);
+    expect(bins.last, 2); // the two stories from 1 hour ago land in the newest slice
+    state.setTodayOnly(true);
+    expect(state.visibleItems, hasLength(3));
+    state.dispose();
+  });
+
   testWidgets('main window: sidebar toggles and story list', (tester) async {
     tester.view.physicalSize = const Size(1120, 760);
     tester.view.devicePixelRatio = 1;
