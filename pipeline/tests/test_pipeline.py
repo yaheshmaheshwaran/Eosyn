@@ -71,6 +71,32 @@ class TestRules(unittest.TestCase):
         top = [o for o in out if "openai.com" in o["url"]][0]
         self.assertEqual(top["also_covered_by"][0]["source"], "Press")
 
+    def test_leaders_title_only_and_week_window(self):
+        src = {"id": "v", "name": "Verge", "trust": "press", "categories": ["updates"]}
+        it = P.normalize(raw("Our favorite gadgets of 2026", "https://v.com/1", desc="Elon Musk said things"), src, LEADERS, NOW)
+        self.assertNotIn("leaders", it["categories"])
+        it = P.normalize(raw("Sam Altman on the future of AI", "https://v.com/2", hours_ago=120), src, LEADERS, NOW)
+        self.assertIn("leaders", it["categories"])
+
+    def test_primary_kept_for_a_week(self):
+        prim = {"id": "o", "name": "OpenAI", "trust": "primary", "categories": ["updates"]}
+        self.assertIsNotNone(P.normalize(raw("Introducing a new tool", "https://openai.com/x", hours_ago=120), prim, LEADERS, NOW))
+
+    def test_discussion_threads_dropped(self):
+        hn = {"id": "hn", "name": "Hacker News", "trust": "community", "categories": ["updates"], "ai_filter": True}
+        self.assertIsNone(P.normalize(raw("Ask HN: Future of AI?", "https://news.ycombinator.com/item?id=1"), hn, LEADERS, NOW))
+
+    def test_trust_beats_popularity_and_source_cap(self):
+        hn = {"id": "hn", "name": "Hacker News", "trust": "community", "categories": ["updates"]}
+        prim = {"id": "o", "name": "OpenAI", "trust": "primary", "categories": ["updates"]}
+        topics = ["robots", "chips", "tutors", "search", "coding", "music", "video", "health"]
+        items = [P.normalize(raw(f"AI {w} essay sparks debate", f"https://blog{i}.com", engagement=3.2), hn, LEADERS, NOW)
+                 for i, w in enumerate(topics)]
+        items.append(P.normalize(raw("Introducing our new reasoning tool", "https://openai.com/t", hours_ago=60), prim, LEADERS, NOW))
+        out = P.rank_and_cap(P.dedupe(items), ["updates"], NOW)
+        self.assertEqual(out[0]["source"], "OpenAI")
+        self.assertEqual(sum(1 for o in out if o["source"] == "Hacker News"), P.PER_SOURCE_CAP)
+
     def test_canonical_url(self):
         self.assertEqual(P.canonical_url("http://www.x.com/a/?utm_source=1&id=2"), "https://x.com/a?id=2")
 

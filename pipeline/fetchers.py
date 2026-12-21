@@ -29,6 +29,13 @@ def now_utc() -> datetime:
 
 def _get(url: str, **kwargs) -> requests.Response:
     resp = _session.get(url, timeout=TIMEOUT, **kwargs)
+    if resp.status_code == 429:  # rate limited: wait once, then retry
+        try:
+            wait = min(int(resp.headers.get("Retry-After", "10")), 30)
+        except ValueError:
+            wait = 10
+        time.sleep(wait)
+        resp = _session.get(url, timeout=TIMEOUT, **kwargs)
     resp.raise_for_status()
     return resp
 
@@ -214,8 +221,11 @@ def fetch_youtube(src: dict, ctx: dict) -> list[dict]:
             if attempt == 2:
                 raise
             time.sleep(3)
+    parsed = parse_feed_bytes(content)
+    if not parsed:
+        raise RuntimeError(f"YouTube feed for {src['handle']} ({channel_id}) returned no videos")
     items = []
-    for it in parse_feed_bytes(content):
+    for it in parsed:
         if "#shorts" in it["title"].lower() or "/shorts/" in it["url"]:
             continue
         items.append(it)

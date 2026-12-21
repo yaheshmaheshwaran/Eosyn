@@ -7,7 +7,12 @@ import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-TRUST_WEIGHT = {"primary": 3.0, "press": 2.0, "community": 1.5}
+TRUST_WEIGHT = {"primary": 3.5, "press": 2.0, "community": 1.0}
+
+PRIMARY_MAX_AGE_HOURS = 168   # official blogs post rarely: keep a week
+LEADER_MAX_AGE_HOURS = 168    # news about a leader stays a week
+PER_SOURCE_CAP = 5            # max items from one source in one category
+_DISCUSSION = re.compile(r"^(ask hn|tell hn|poll|launch hn)\b", re.IGNORECASE)
 
 DEFAULT_MAX_AGE_HOURS = {"podcasts": 240}  # everything else: 72h
 NEWS_MAX_AGE_HOURS = 72
@@ -87,7 +92,7 @@ def title_tokens(title: str) -> set[str]:
 def similar(a: set[str], b: set[str]) -> bool:
     if len(a) < 4 or len(b) < 4:
         return False
-    return len(a & b) / len(a | b) >= 0.5
+    return len(a & b) / len(a | b) >= 0.65
 
 
 # --- pipeline steps --------------------------------------------------------
@@ -97,20 +102,27 @@ def normalize(raw: dict, src: dict, leader_res, now: datetime) -> dict | None:
     text = f"{raw['title']} {raw.get('description', '')}"
     if "#shorts" in raw["title"].lower() or "/shorts/" in raw["url"]:
         return None  # YouTube Shorts are not podcasts
+    if _DISCUSSION.match(raw["title"]):
+        return None  # forum discussion threads are not news
     if src.get("ai_filter") and not is_ai_related(text):
         return None
 
     published = raw.get("published") or now
     cats = set(src.get("categories", []))
     max_age = src.get("max_age_hours")
+    # Leaders are matched in the title only: a passing mention in the text is not "news from" them.
+    leaders = find_leaders(raw["title"], leader_res)
     if max_age is None:
         max_age = max([DEFAULT_MAX_AGE_HOURS.get(c, NEWS_MAX_AGE_HOURS) for c in cats] or [NEWS_MAX_AGE_HOURS])
+        if src.get("trust") == "primary":
+            max_age = max(max_age, PRIMARY_MAX_AGE_HOURS)
+        if leaders:
+            max_age = max(max_age, LEADER_MAX_AGE_HOURS)
     if now - published > timedelta(hours=max_age):
         return None
     if published > now + timedelta(hours=1):
         published = now
 
-    leaders = find_leaders(text, leader_res)
     if "podcasts" not in cats:  # podcasts stay podcasts; news gets extra tags
         if leaders:
             cats.add("leaders")
@@ -174,8 +186,9 @@ def dedupe(items: list[dict]) -> list[dict]:
 def score(item: dict, now: datetime) -> float:
     age_h = max((now - item["published"]).total_seconds() / 3600, 0)
     coverage = min(len(item["also_covered_by"]), 4) * 0.75
-    recency = 2.0 * math.exp(-age_h / 36)
-    return round(TRUST_WEIGHT[item["trust"]] + coverage + item["engagement"] + recency, 3)
+    recency = 2.0 * math.exp(-age_h / 48)
+    popularity = min(item["engagement"], 3.0) * 0.3  # popularity helps, but never beats trust
+    return round(TRUST_WEIGHT[item["trust"]] + coverage + popularity + recency, 3)
 
 
 def rank_and_cap(items: list[dict], categories: list[str], now: datetime, per_category: int = 20) -> list[dict]:
@@ -185,8 +198,12 @@ def rank_and_cap(items: list[dict], categories: list[str], now: datetime, per_ca
     chosen: dict[str, dict] = {}
     for cat in categories:
         count = 0
+        per_source: dict[str, int] = {}
         for it in items:
             if cat in it["categories"]:
+                if per_source.get(it["source"], 0) >= PER_SOURCE_CAP:
+                    continue
+                per_source[it["source"]] = per_source.get(it["source"], 0) + 1
                 chosen[it["id"]] = it
                 count += 1
                 if count >= per_category:

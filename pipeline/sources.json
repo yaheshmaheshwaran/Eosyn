@@ -32,7 +32,6 @@
     {"id": "openai",       "name": "OpenAI",              "type": "rss", "url": "https://openai.com/news/rss.xml",                           "trust": "primary", "categories": ["updates"]},
     {"id": "deepmind",     "name": "Google DeepMind",     "type": "rss", "url": "https://deepmind.google/blog/rss.xml",                      "trust": "primary", "categories": ["updates"]},
     {"id": "google_ai",    "name": "Google AI Blog",      "type": "rss", "url": "https://blog.google/technology/ai/rss/",                    "trust": "primary", "categories": ["updates"]},
-    {"id": "microsoft_ai", "name": "Microsoft AI",        "type": "rss", "url": "https://blogs.microsoft.com/ai/feed/",                      "trust": "primary", "categories": ["updates"]},
     {"id": "nvidia",       "name": "NVIDIA Blog",         "type": "rss", "url": "https://blogs.nvidia.com/feed/",                            "trust": "primary", "categories": ["updates"], "ai_filter": true},
     {"id": "hf_blog",      "name": "Hugging Face Blog",   "type": "rss", "url": "https://huggingface.co/blog/feed.xml",                      "trust": "primary", "categories": ["updates"]},
 

@@ -51,19 +51,9 @@ Never put the key in a file inside this folder.
 2. Click **Get API key → Create API key**, then copy it.
 3. Optional backup: create a free key at https://console.groq.com.
 
-## 3. Put it on GitHub (you run these commands)
+## 3. GitHub setup
 
-```bash
-cd "/Users/yaheshsmac/Documents/Daily news app"
-git init
-git add .
-git commit -m "Add news pipeline"
-git branch -M main
-git remote add origin https://github.com/yaheshmaheshwaran/Eosyn.git
-git push -u origin main
-```
-
-Then, on github.com in the **Eosyn** repo:
+After the code is pushed to the **Eosyn** repo, on github.com:
 
 1. **Settings → Secrets and variables → Actions → New repository secret**
    - Name `GEMINI_API_KEY`, value: your key
