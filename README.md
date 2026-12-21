@@ -1,0 +1,103 @@
+# Eosyn — Daily AI news on your desktop
+
+Eosyn collects AI news from trusted sources, summarizes it for students with a free AI model,
+and shows it in a desktop app and widget for macOS and Windows.
+
+**Five toggles:** AI Updates · Industry Leaders · New Models · Startups & Business · Podcasts
+
+## How it works
+
+```
+GitHub Actions (every 3 hours, free)
+  pipeline/build_news.py
+    fetch trusted sources  →  AI filter  →  categorize  →  de-duplicate  →  rank  →  summarize
+                                                                                    │
+                                                    site/news.json  →  GitHub Pages ┘
+                                                                          │
+                                         Eosyn app (Flutter, macOS + Windows) reads news.json
+```
+
+- **Sources** live in `pipeline/sources.json` (an allowlist). Add or remove sources there.
+- **Summaries** use Gemini's free tier, with Groq's free tier as a backup. If neither is available,
+  the article's own description is used. Each summary is written once and reused on later runs.
+- **Broken sources** are skipped, not fatal. Every run reports which sources worked in
+  `news.json → sources_status`.
+
+## 1. Test it on your Mac (optional, ~2 minutes)
+
+```bash
+cd "/Users/yaheshsmac/Documents/Daily news app"
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r pipeline/requirements.txt
+python -m unittest discover pipeline/tests
+python pipeline/build_news.py --out site/news.json
+```
+
+The output lists every source as `[ok ]` or `[ERR]`. To see the news in your browser:
+
+```bash
+cd site && python3 -m http.server 8000
+```
+
+Then open http://localhost:8000. Press Ctrl+C in Terminal to stop the server.
+
+To test summaries locally too, run `export GEMINI_API_KEY=your-key` before `build_news.py`.
+Never put the key in a file inside this folder.
+
+## 2. Get a free Gemini API key
+
+1. Go to https://aistudio.google.com and sign in with a Google account.
+2. Click **Get API key → Create API key**, then copy it.
+3. Optional backup: create a free key at https://console.groq.com.
+
+## 3. Put it on GitHub (you run these commands)
+
+```bash
+cd "/Users/yaheshsmac/Documents/Daily news app"
+git init
+git add .
+git commit -m "Add news pipeline"
+git branch -M main
+git remote add origin https://github.com/yaheshmaheshwaran/Eosyn.git
+git push -u origin main
+```
+
+Then, on github.com in the **Eosyn** repo:
+
+1. **Settings → Secrets and variables → Actions → New repository secret**
+   - Name `GEMINI_API_KEY`, value: your key
+   - Optional: `GROQ_API_KEY`
+2. **Settings → Pages → Build and deployment → Source: GitHub Actions**
+3. **Actions → Update news → Run workflow** (the first run takes about 2–3 minutes)
+
+Your news is then live at:
+- Web preview: https://yaheshmaheshwaran.github.io/Eosyn/
+- Data for the app: https://yaheshmaheshwaran.github.io/Eosyn/news.json
+
+After that it updates by itself every 3 hours.
+
+**Notes**
+- Keep the repo **public**, so Actions and Pages stay free.
+- GitHub pauses scheduled workflows in repos with no activity for 60 days. Any push, or one
+  click on "Enable workflow" in the Actions tab, turns it back on.
+
+## news.json format (version 1)
+
+```json
+{
+  "version": 1,
+  "generated_at": "2026-12-21T09:17:00Z",
+  "categories": [{"id": "updates", "name": "AI Updates"}],
+  "items": [{
+    "id": "a1b2c3…", "title": "…", "url": "…", "source": "TechCrunch",
+    "trust": "primary | press | community",
+    "published": "2026-12-21T08:00:00Z",
+    "categories": ["updates", "models"], "leaders": ["Sam Altman"],
+    "summary": "…", "summary_by": "gemini | groq | excerpt",
+    "image": null, "score": 6.4,
+    "also_covered_by": [{"source": "The Verge", "url": "…"}]
+  }],
+  "sources_status": [{"id": "openai", "ok": true, "fetched": 10, "kept": 4, "error": null}]
+}
+```

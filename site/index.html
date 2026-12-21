@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eosyn — Daily AI News</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --text:#e8eaf0; --muted:#9aa1b2; --accent:#7c9cff; --line:#262a33; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f6f7f9; --card:#fff; --text:#16181d; --muted:#5d6472; --accent:#3557e0; --line:#e3e6eb; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin:0; font-size: 26px; letter-spacing:-0.02em; }
+  .sub { color:var(--muted); margin:4px 0 20px; font-size:13px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px; }
+  .chip { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:999px; padding:6px 12px; font-size:13px; cursor:pointer; }
+  .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .item { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:10px; }
+  .item a { color:var(--text); text-decoration:none; font-weight:600; }
+  .item a:hover { color:var(--accent); }
+  .meta { color:var(--muted); font-size:12px; margin-top:2px; }
+  .sum { margin:6px 0 0; font-size:14px; }
+  .tag { display:inline-block; font-size:11px; color:var(--accent); margin-right:6px; }
+  .empty { color:var(--muted); padding:24px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Eosyn</h1>
+  <div class="sub" id="sub">Loading…</div>
+  <div class="chips" id="chips"></div>
+  <div id="list"></div>
+</main>
+<script>
+const state = { data: null, on: new Set() };
+try { const saved = JSON.parse(localStorage.getItem("eosyn.toggles") || "null"); if (saved) state.on = new Set(saved); } catch (e) {}
+
+function ago(iso) {
+  const h = (Date.now() - new Date(iso)) / 36e5;
+  if (h < 1) return Math.max(1, Math.round(h * 60)) + "m ago";
+  if (h < 48) return Math.round(h) + "h ago";
+  return Math.round(h / 24) + "d ago";
+}
+function esc(s) { const d = document.createElement("div"); d.textContent = s || ""; return d.innerHTML; }
+
+function render() {
+  const { data, on } = state;
+  const names = Object.fromEntries(data.categories.map(c => [c.id, c.name]));
+  document.getElementById("chips").innerHTML = data.categories.map(c =>
+    `<button class="chip ${on.has(c.id) ? "on" : ""}" data-id="${c.id}">${esc(c.name)}</button>`).join("");
+  const items = data.items.filter(i => i.categories.some(c => on.has(c)));
+  document.getElementById("list").innerHTML = items.length ? items.map(i => `
+    <div class="item">
+      <div>${i.categories.filter(c => on.has(c)).map(c => `<span class="tag">${esc(names[c])}</span>`).join("")}</div>
+      <a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>
+      <div class="meta">${esc(i.source)} · ${ago(i.published)}${i.also_covered_by.length ? " · also covered by " + i.also_covered_by.length : ""}</div>
+      ${i.summary ? `<p class="sum">${esc(i.summary)}</p>` : ""}
+    </div>`).join("") : `<div class="empty">Turn on a category above.</div>`;
+}
+
+document.getElementById("chips").addEventListener("click", e => {
+  const id = e.target.dataset && e.target.dataset.id; if (!id) return;
+  state.on.has(id) ? state.on.delete(id) : state.on.add(id);
+  try { localStorage.setItem("eosyn.toggles", JSON.stringify([...state.on])); } catch (e) {}
+  render();
+});
+
+fetch("news.json", { cache: "no-store" }).then(r => r.json()).then(data => {
+  state.data = data;
+  if (!state.on.size) data.categories.forEach(c => state.on.add(c.id));
+  document.getElementById("sub").textContent = `Updated ${ago(data.generated_at)} · ${data.items.length} stories from trusted sources`;
+  render();
+}).catch(() => { document.getElementById("sub").textContent = "Could not load news.json"; });
+</script>
+</body>
+</html>

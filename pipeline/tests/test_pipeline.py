@@ -1,0 +1,152 @@
+"""Offline tests for the Eosyn pipeline. Run: python -m unittest discover pipeline/tests"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+from datetime import timedelta
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import build_news  # noqa: E402
+import fetchers  # noqa: E402
+import processing as P  # noqa: E402
+import summarize as S  # noqa: E402
+
+NOW = fetchers.now_utc()
+
+RSS = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>
+<item><title>OpenAI launches GPT-7 reasoning model for students</title><link>https://example.com/gpt7?utm_source=x</link>
+<pubDate>%s</pubDate><description>&lt;p&gt;OpenAI released GPT-7, a new model.&lt;/p&gt;</description></item>
+<item><title>Best pizza in town</title><link>https://example.com/pizza</link><pubDate>%s</pubDate><description>Food</description></item>
+</channel></rss>"""
+
+
+def rfc822(dt):
+    return dt.strftime("%a, %d %b %Y %H:%M:%S +0000").encode()
+
+
+def raw(title, url, hours_ago=1, desc="", engagement=0.0):
+    return {"title": title, "url": url, "published": NOW - timedelta(hours=hours_ago),
+            "description": desc, "image": None, "engagement": engagement}
+
+
+CONFIG = json.loads((Path(__file__).resolve().parents[1] / "sources.json").read_text())
+LEADERS = P.build_leader_re(CONFIG["leaders"])
+
+
+class TestRules(unittest.TestCase):
+    def test_ai_filter(self):
+        self.assertTrue(P.is_ai_related("Startup raises $20M to build AI tutors"))
+        self.assertTrue(P.is_ai_related("Nvidia unveils new chips"))
+        self.assertFalse(P.is_ai_related("Said the chair was comfortable"))  # 'ai' inside words
+        self.assertFalse(P.is_ai_related("Best pizza in town"))
+
+    def test_categorize(self):
+        src = {"id": "tc", "name": "TechCrunch", "trust": "press", "categories": ["updates"]}
+        it = P.normalize(raw("Elon Musk's xAI raises $10 billion in Series E", "https://a.com/1"), src, LEADERS, NOW)
+        self.assertEqual(it["categories"], {"updates", "leaders", "startups"})
+        self.assertEqual(it["leaders"], ["Elon Musk"])
+        it = P.normalize(raw("Moonshot releases Kimi K3, an open-weights model", "https://a.com/2"), src, LEADERS, NOW)
+        self.assertIn("models", it["categories"])
+
+    def test_age_window(self):
+        src = {"id": "x", "name": "X", "trust": "press", "categories": ["updates"]}
+        self.assertIsNone(P.normalize(raw("AI news", "https://a.com/old", hours_ago=100), src, LEADERS, NOW))
+        pod = {"id": "y", "name": "Y", "trust": "press", "categories": ["podcasts"]}
+        self.assertIsNotNone(P.normalize(raw("Episode 1", "https://yt.com/1", hours_ago=100), pod, LEADERS, NOW))
+
+    def test_dedupe_prefers_primary(self):
+        press = {"id": "p", "name": "Press", "trust": "press", "categories": ["updates"]}
+        prim = {"id": "o", "name": "OpenAI", "trust": "primary", "categories": ["updates"]}
+        a = P.normalize(raw("OpenAI launches GPT-7 reasoning model today", "https://press.com/a"), press, LEADERS, NOW)
+        b = P.normalize(raw("OpenAI launches GPT-7 reasoning model", "https://openai.com/gpt7"), prim, LEADERS, NOW)
+        c = P.normalize(raw("Totally different story about Nvidia GPUs", "https://press.com/b"), press, LEADERS, NOW)
+        out = P.dedupe([a, b, c])
+        self.assertEqual(len(out), 2)
+        top = [o for o in out if "openai.com" in o["url"]][0]
+        self.assertEqual(top["also_covered_by"][0]["source"], "Press")
+
+    def test_canonical_url(self):
+        self.assertEqual(P.canonical_url("http://www.x.com/a/?utm_source=1&id=2"), "https://x.com/a?id=2")
+
+    def test_rss_parse(self):
+        items = fetchers.parse_feed_bytes(RSS % (rfc822(NOW), rfc822(NOW)))
+        self.assertEqual(len(items), 2)
+        self.assertEqual(items[0]["description"], "OpenAI released GPT-7, a new model.")
+
+
+class TestSummaries(unittest.TestCase):
+    def items(self):
+        return [{"id": f"id{i}", "title": f"T{i}", "source": "S", "description": f"Desc {i}. More."} for i in range(3)]
+
+    def test_no_key_uses_excerpt(self):
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "", "GROQ_API_KEY": ""}):
+            items = self.items()
+            stats = S.summarize(items, {}, log=lambda *_: None)
+        self.assertEqual(stats["excerpt"], 3)
+        self.assertEqual(items[0]["summary"], "Desc 0. More.")
+
+    def test_reuse_and_gemini(self):
+        items = self.items()
+        prev = {"id0": {"summary": "old", "summary_by": "gemini"}}
+        fake = {"summaries": [{"id": "id1", "summary": "AI one"}, {"id": "id2", "summary": "AI two"}]}
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k", "GROQ_API_KEY": ""}), \
+             mock.patch.object(S, "_gemini", return_value=S._parse(json.dumps(fake))):
+            stats = S.summarize(items, prev, log=lambda *_: None)
+        self.assertEqual(stats, {"reused": 1, "gemini": 2, "groq": 0, "excerpt": 0})
+        self.assertEqual(items[0]["summary"], "old")
+
+    def test_fallback_to_groq(self):
+        items = self.items()
+        err = S.requests.HTTPError(response=mock.Mock(status_code=500))
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k", "GROQ_API_KEY": "g"}), \
+             mock.patch.object(S, "_gemini", side_effect=err), \
+             mock.patch.object(S, "_groq", return_value={"id0": "g0", "id1": "g1", "id2": "g2"}):
+            stats = S.summarize(items, {}, log=lambda *_: None)
+        self.assertEqual(stats["groq"], 3)
+
+
+class TestEndToEnd(unittest.TestCase):
+    def test_run(self):
+        def fake_rss(src, ctx):
+            return fetchers.parse_feed_bytes(RSS % (rfc822(NOW), rfc822(NOW)))
+
+        def fake_hn(src, ctx):
+            return [raw("Show HN: Open-source AI agent framework", "https://github.com/x/agent", engagement=2.3),
+                    raw("Why I like gardening", "https://garden.com")]
+
+        def fake_yt(src, ctx):
+            ctx["channel_ids"][src["handle"]] = "UC" + "x" * 22
+            return [raw(f"{src['name']}: Jensen Huang on the future of AI", f"https://youtube.com/watch?v={src['id']}", 30),
+                    raw("Quick tip #shorts", "https://youtube.com/shorts/1")]
+
+        def fake_empty(src, ctx):
+            raise RuntimeError("offline")
+
+        fakes = {"rss": fake_rss, "hn": fake_hn, "youtube": fake_yt, "hf_trending": fake_empty, "openrouter": fake_empty}
+        with tempfile.TemporaryDirectory() as d, \
+             mock.patch.dict(build_news.FETCHERS, fakes), \
+             mock.patch.dict(os.environ, {"GEMINI_API_KEY": "", "GROQ_API_KEY": ""}), \
+             mock.patch("builtins.print"):
+            out = build_news.run(f"{d}/news.json", str(Path(build_news.HERE) / "sources.json"), {}, 20)
+            on_disk = json.loads(Path(f"{d}/news.json").read_text())
+        self.assertEqual(on_disk["version"], 1)
+        titles = [i["title"] for i in out["items"]]
+        self.assertTrue(any("GPT-7" in t for t in titles))
+        self.assertFalse(any("gardening" in t for t in titles))
+        self.assertFalse(any("#shorts" in t for t in titles))
+        gpt = [i for i in out["items"] if "GPT-7" in i["title"]][0]
+        self.assertIn("models", gpt["categories"])
+        pods = [i for i in out["items"] if "podcasts" in i["categories"]]
+        self.assertTrue(pods and all("leaders" in p["categories"] for p in pods))
+        bad = [s for s in out["sources_status"] if not s["ok"]]
+        self.assertEqual({s["id"] for s in bad}, {"hf_trending", "openrouter"})
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,70 @@
+{
+  "_comment": "Trusted-source allowlist for Eosyn. trust: primary (the company/person itself) > press (reputable outlet) > community. ai_filter: only keep items that mention AI topics. Add or remove sources freely; a broken feed is skipped and reported in news.json -> sources_status.",
+  "categories": [
+    {"id": "updates",  "name": "AI Updates"},
+    {"id": "leaders",  "name": "Industry Leaders"},
+    {"id": "models",   "name": "New Models"},
+    {"id": "startups", "name": "Startups & Business"},
+    {"id": "podcasts", "name": "Podcasts"}
+  ],
+  "leaders": [
+    {"name": "Elon Musk",        "aliases": ["Elon Musk", "Musk"]},
+    {"name": "Sam Altman",       "aliases": ["Sam Altman", "Altman"]},
+    {"name": "Jensen Huang",     "aliases": ["Jensen Huang"]},
+    {"name": "Demis Hassabis",   "aliases": ["Demis Hassabis", "Hassabis"]},
+    {"name": "Dario Amodei",     "aliases": ["Dario Amodei", "Amodei"]},
+    {"name": "Satya Nadella",    "aliases": ["Satya Nadella", "Nadella"]},
+    {"name": "Sundar Pichai",    "aliases": ["Sundar Pichai", "Pichai"]},
+    {"name": "Mark Zuckerberg",  "aliases": ["Mark Zuckerberg", "Zuckerberg"]},
+    {"name": "Yann LeCun",       "aliases": ["Yann LeCun", "LeCun"]},
+    {"name": "Andrej Karpathy",  "aliases": ["Andrej Karpathy", "Karpathy"]},
+    {"name": "Mustafa Suleyman", "aliases": ["Mustafa Suleyman", "Suleyman"]},
+    {"name": "Ilya Sutskever",   "aliases": ["Ilya Sutskever", "Sutskever"]},
+    {"name": "Geoffrey Hinton",  "aliases": ["Geoffrey Hinton", "Hinton"]},
+    {"name": "Fei-Fei Li",       "aliases": ["Fei-Fei Li"]},
+    {"name": "Andrew Ng",        "aliases": ["Andrew Ng"]},
+    {"name": "Lisa Su",          "aliases": ["Lisa Su"]},
+    {"name": "Mira Murati",      "aliases": ["Mira Murati", "Murati"]},
+    {"name": "Aravind Srinivas", "aliases": ["Aravind Srinivas"]},
+    {"name": "Liang Wenfeng",    "aliases": ["Liang Wenfeng"]}
+  ],
+  "sources": [
+    {"id": "openai",       "name": "OpenAI",              "type": "rss", "url": "https://openai.com/news/rss.xml",                           "trust": "primary", "categories": ["updates"]},
+    {"id": "deepmind",     "name": "Google DeepMind",     "type": "rss", "url": "https://deepmind.google/blog/rss.xml",                      "trust": "primary", "categories": ["updates"]},
+    {"id": "google_ai",    "name": "Google AI Blog",      "type": "rss", "url": "https://blog.google/technology/ai/rss/",                    "trust": "primary", "categories": ["updates"]},
+    {"id": "microsoft_ai", "name": "Microsoft AI",        "type": "rss", "url": "https://blogs.microsoft.com/ai/feed/",                      "trust": "primary", "categories": ["updates"]},
+    {"id": "nvidia",       "name": "NVIDIA Blog",         "type": "rss", "url": "https://blogs.nvidia.com/feed/",                            "trust": "primary", "categories": ["updates"], "ai_filter": true},
+    {"id": "hf_blog",      "name": "Hugging Face Blog",   "type": "rss", "url": "https://huggingface.co/blog/feed.xml",                      "trust": "primary", "categories": ["updates"]},
+
+    {"id": "altman_blog",  "name": "Sam Altman's blog",   "type": "rss", "url": "https://blog.samaltman.com/posts.atom",                     "trust": "primary", "categories": ["leaders"], "max_age_hours": 720},
+    {"id": "karpathy_blog","name": "Andrej Karpathy's blog","type": "rss", "url": "https://karpathy.bearblog.dev/feed/",                     "trust": "primary", "categories": ["leaders"], "max_age_hours": 720},
+
+    {"id": "techcrunch_ai","name": "TechCrunch",          "type": "rss", "url": "https://techcrunch.com/category/artificial-intelligence/feed/", "trust": "press", "categories": ["updates"]},
+    {"id": "verge_ai",     "name": "The Verge",           "type": "rss", "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", "trust": "press", "categories": ["updates"]},
+    {"id": "mittr_ai",     "name": "MIT Technology Review","type": "rss", "url": "https://www.technologyreview.com/topic/artificial-intelligence/feed", "trust": "press", "categories": ["updates"]},
+    {"id": "venturebeat_ai","name": "VentureBeat",        "type": "rss", "url": "https://venturebeat.com/category/ai/feed/",                 "trust": "press", "categories": ["updates"]},
+    {"id": "ars_ai",       "name": "Ars Technica",        "type": "rss", "url": "https://arstechnica.com/ai/feed/",                          "trust": "press", "categories": ["updates"]},
+    {"id": "wired_ai",     "name": "WIRED",               "type": "rss", "url": "https://www.wired.com/feed/tag/ai/latest/rss",              "trust": "press", "categories": ["updates"]},
+
+    {"id": "tc_startups",  "name": "TechCrunch Startups", "type": "rss", "url": "https://techcrunch.com/category/startups/feed/",             "trust": "press", "categories": ["startups"], "ai_filter": true},
+    {"id": "tc_venture",   "name": "TechCrunch Venture",  "type": "rss", "url": "https://techcrunch.com/category/venture/feed/",              "trust": "press", "categories": ["startups"], "ai_filter": true},
+    {"id": "crunchbase",   "name": "Crunchbase News",     "type": "rss", "url": "https://news.crunchbase.com/feed/",                         "trust": "press", "categories": ["startups"], "ai_filter": true},
+
+    {"id": "hackernews",   "name": "Hacker News",         "type": "hn",  "min_points": 80,                                                  "trust": "community", "categories": ["updates"], "ai_filter": true},
+
+    {"id": "hf_trending",  "name": "Hugging Face Trending","type": "hf_trending", "limit": 25, "max_model_age_days": 21,                     "trust": "community", "categories": ["models"]},
+    {"id": "openrouter",   "name": "OpenRouter",          "type": "openrouter", "max_age_hours": 120,                                       "trust": "press", "categories": ["models"]},
+
+    {"id": "yt_lex",        "name": "Lex Fridman",          "type": "youtube", "handle": "@lexfridman",           "channel_id": "UCSHZKyawb77ixDdsGog4iWA", "trust": "press", "categories": ["podcasts"]},
+    {"id": "yt_dwarkesh",   "name": "Dwarkesh Podcast",     "type": "youtube", "handle": "@DwarkeshPatel",        "trust": "press", "categories": ["podcasts"]},
+    {"id": "yt_latentspace","name": "Latent Space",         "type": "youtube", "handle": "@LatentSpacePod",       "trust": "press", "categories": ["podcasts"]},
+    {"id": "yt_nopriors",   "name": "No Priors",            "type": "youtube", "handle": "@NoPriorsPodcast",      "trust": "press", "categories": ["podcasts"]},
+    {"id": "yt_20vc",       "name": "20VC",                 "type": "youtube", "handle": "@20VC",                 "trust": "press", "categories": ["podcasts"], "ai_filter": true},
+    {"id": "yt_yc",         "name": "Y Combinator",         "type": "youtube", "handle": "@ycombinator",          "channel_id": "UCcefcZRL2oaA_uBNeo5UOWg", "trust": "press", "categories": ["podcasts"]},
+    {"id": "yt_lenny",      "name": "Lenny's Podcast",      "type": "youtube", "handle": "@LennysPodcast",        "trust": "press", "categories": ["podcasts"], "ai_filter": true},
+    {"id": "yt_a16z",       "name": "a16z",                 "type": "youtube", "handle": "@a16z",                 "trust": "press", "categories": ["podcasts"], "ai_filter": true},
+    {"id": "yt_aiexplained","name": "AI Explained",         "type": "youtube", "handle": "@aiexplained-official", "trust": "press", "categories": ["podcasts"]},
+    {"id": "yt_2minpapers", "name": "Two Minute Papers",    "type": "youtube", "handle": "@TwoMinutePapers",      "trust": "press", "categories": ["podcasts"]},
+    {"id": "yt_mlst",       "name": "Machine Learning Street Talk", "type": "youtube", "handle": "@MachineLearningStreetTalk", "trust": "press", "categories": ["podcasts"]}
+  ]
+}
