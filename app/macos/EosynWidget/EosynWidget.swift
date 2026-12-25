@@ -4,6 +4,7 @@
 //  The widget downloads news.json (published by the GitHub Actions pipeline)
 //  by itself, so it stays fresh even when the Eosyn app is closed.
 //  The five category buttons on the widget switch categories on and off with one click.
+//  The lead story is a slide: arrows move through the news, and it moves on by itself.
 
 import AppIntents
 import AppKit
@@ -17,7 +18,8 @@ import WidgetKit
 private let newsURL = URL(string: "https://yaheshmaheshwaran.github.io/Eosyn/news.json")!
 private let refreshInterval: TimeInterval = 30 * 60
 private let quickCacheAge: TimeInterval = 10 * 60  // after a toggle, reuse news this fresh instead of downloading
-private let glideInterval: TimeInterval = 5 * 60   // how often the background gradient moves
+private let slideInterval: TimeInterval = 5 * 60   // how often the widget slides to the next story by itself
+private let maxSlides = 8
 
 // MARK: - Model (matches news.json version 1)
 
@@ -70,12 +72,19 @@ enum NewsCategory: String, CaseIterable {
 }
 
 func parseISODate(_ s: String) -> Date? {
-    let withFraction = ISO8601DateFormatter()
-    withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    if let d = withFraction.date(from: s) { return d }
-    let plain = ISO8601DateFormatter()
-    plain.formatOptions = [.withInternetDateTime]
-    return plain.date(from: s)
+    DateReader.plain.date(from: s) ?? DateReader.withFraction.date(from: s)
+}
+
+/// Kept for reuse: making a date formatter is slow, and every redraw reads many dates.
+private enum DateReader {
+    static let plain = make([.withInternetDateTime])
+    static let withFraction = make([.withInternetDateTime, .withFractionalSeconds])
+
+    private static func make(_ options: ISO8601DateFormatter.Options) -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = options
+        return formatter
+    }
 }
 
 func shortAgo(_ date: Date, now: Date = Date()) -> String {
@@ -85,6 +94,26 @@ func shortAgo(_ date: Date, now: Date = Date()) -> String {
     let hours = minutes / 60
     if hours < 48 { return "\(hours)h" }
     return "\(hours / 24)d"
+}
+
+// MARK: - Fast clicks
+
+/// After a click macOS redraws every size of the widget, one after another, and the click shows only
+/// when its turn is done. So right after a click each size draws just the slide it is on, from what is
+/// already saved; the later slides and any downloads follow a little later.
+enum LastClick {
+    private static let key = "eosyn.widget.lastClick"
+    private static let window: TimeInterval = 6
+
+    static func save() { UserDefaults.standard.set(Date(), forKey: key) }
+
+    static var isRecent: Bool {
+        guard let last = UserDefaults.standard.object(forKey: key) as? Date else { return false }
+        return (0..<window).contains(Date().timeIntervalSince(last))
+    }
+
+    /// When to fetch what a fast redraw left out.
+    static var followUp: Date { Date().addingTimeInterval(window + 2) }
 }
 
 // MARK: - The five toggles (saved inside the widget, separate from the app)
@@ -121,11 +150,100 @@ struct ToggleCategoryIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         WidgetToggles.toggle(category)
+        LastClick.save()
+        return .result()  // WidgetKit redraws the widget after this
+    }
+}
+
+// MARK: - Slides
+
+/// Where one widget size is in the slides, saved so that a refresh doesn't lose the place.
+struct SlidePlace: Codable, Equatable {
+    var lead: String      // the first slide's story; when the news brings a new one, start again
+    var story: String     // the story `steps` counts from
+    var steps = 0
+    var since: Date       // when it got there; it moves on every `slideInterval` after this
+    var forward = true    // which way the last click went
+
+    private static func key(_ size: String) -> String { "eosyn.widget.slide." + size }
+
+    static func saved(for size: String) -> SlidePlace? {
+        UserDefaults.standard.data(forKey: key(size)).flatMap { try? JSONDecoder().decode(SlidePlace.self, from: $0) }
+    }
+
+    func save(for size: String) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key(size))
+    }
+
+    /// The saved place, or the first slide when that story is gone or there is newer top news.
+    static func current(for size: String, deck: [NewsItem], now: Date) -> SlidePlace? {
+        guard let first = deck.first else { return nil }
+        if let place = saved(for: size), place.lead == first.id, deck.contains(where: { $0.id == place.story }) { return place }
+        let start = SlidePlace(lead: first.id, story: first.id, since: now)
+        start.save(for: size)
+        return start
+    }
+
+    /// How many times it has moved on by itself.
+    func ticks(at date: Date) -> Int { max(0, Int(floor(date.timeIntervalSince(since) / slideInterval))) }
+
+    func index(in deck: [NewsItem], at date: Date) -> Int {
+        let from = deck.firstIndex { $0.id == story } ?? 0
+        let raw = (from + steps + ticks(at: date)) % deck.count
+        return raw < 0 ? raw + deck.count : raw
+    }
+
+    mutating func move(forward: Bool, now: Date) {
+        steps += ticks(at: now) + (forward ? 1 : -1)
+        since = now
+        self.forward = forward
+    }
+}
+
+/// Runs when an arrow on the widget is clicked.
+struct SlideIntent: AppIntent {
+    static var title: LocalizedStringResource { "Show another story" }
+    static var isDiscoverable: Bool { false }
+
+    @Parameter(title: "Forward") var forward: Bool
+    @Parameter(title: "Size") var size: String
+
+    init() {}
+    init(forward: Bool, size: String) {
+        self.forward = forward
+        self.size = size
+    }
+
+    func perform() async throws -> some IntentResult {
+        if var place = SlidePlace.saved(for: size) {
+            place.move(forward: forward, now: Date())
+            place.save(for: size)
+        }
+        LastClick.save()
         return .result()  // WidgetKit redraws the widget after this
     }
 }
 
 // MARK: - Loading (with an offline copy)
+
+/// Pictures that failed to download are left alone for a while, so clicking an arrow never waits for them.
+enum FailedPictures {
+    private static let key = "eosyn.widget.failedPictures"
+    private static let pause: TimeInterval = 25 * 60
+
+    private static var recent: [String: Date] {
+        let all = (UserDefaults.standard.dictionary(forKey: key) as? [String: Date]) ?? [:]
+        return all.filter { (0..<pause).contains(Date().timeIntervalSince($0.value)) }
+    }
+
+    static func includes(_ address: String) -> Bool { recent[address] != nil }
+
+    static func add(_ addresses: [String]) {
+        guard !addresses.isEmpty else { return }
+        UserDefaults.standard.set(recent.merging(addresses.map { ($0, Date()) }) { _, new in new }, forKey: key)
+    }
+}
+
 
 enum NewsStore {
     private static let cacheKey = "eosyn.widget.cache"
@@ -170,10 +288,10 @@ enum LogoStore {
     private static let cacheKey = "eosyn.widget.logos"
     private static let maxCached = 80
 
-    static func images(for urls: [String]) async -> [String: Data] {
+    static func images(for urls: [String], download: Bool = true) async -> [String: Data] {
         var cache = (UserDefaults.standard.dictionary(forKey: cacheKey) as? [String: Data]) ?? [:]
-        let missing = Array(Set(urls.filter { cache[$0] == nil }))
-        if !missing.isEmpty {
+        let missing = Array(Set(urls.filter { cache[$0] == nil && !FailedPictures.includes($0) }))
+        if download, !missing.isEmpty {
             let fetched = await withTaskGroup(of: (String, Data?).self, returning: [String: Data].self) { group in
                 for u in missing {
                     group.addTask {
@@ -191,6 +309,7 @@ enum LogoStore {
                 for await (u, data) in group { if let data = data { out[u] = data } }
                 return out
             }
+            FailedPictures.add(missing.filter { fetched[$0] == nil })
             cache.merge(fetched) { _, new in new }
             if cache.count > maxCached {  // keep the store small
                 let keep = Set(urls)
@@ -202,22 +321,43 @@ enum LogoStore {
     }
 }
 
-/// The lead story's photo, shrunk and cropped to the size it is shown at, because
-/// widgets have little memory. The last few are kept on disk for offline use.
+/// The slides' photos, shrunk and cropped to the size they are shown at, because
+/// widgets have little memory. The last ones are kept on disk for offline use.
 enum PhotoStore {
-    private static let maxCached = 8
+    private static let maxCached = 24
     private static let maxPixels = 1000
 
     private static var folder: URL {
         URL.cachesDirectory.appending(path: "eosyn.widget.photos", directoryHint: .isDirectory)
     }
 
-    /// JPEG data filling `size` (in points, drawn at 2x), or nil when there is no usable photo.
-    static func photo(for address: String, filling size: CGSize, gray: Bool = false) async -> Data? {
-        guard let url = URL(string: address), url.scheme == "https" else { return nil }
+    private static func file(for address: String) -> URL {
         let name = SHA256.hash(data: Data(address.utf8)).map { String(format: "%02x", $0) }.joined()
-        let file = folder.appending(path: name + ".jpg")
-        if !FileManager.default.fileExists(atPath: file.path) { await download(url, to: file) }
+        return folder.appending(path: name + ".jpg")
+    }
+
+    /// The photos that still have to be downloaded.
+    static func missing(_ addresses: [String]) -> Set<String> {
+        Set(addresses).filter { !FileManager.default.fileExists(atPath: file(for: $0).path) && !FailedPictures.includes($0) }
+    }
+
+    /// Downloads the photos that are not on disk yet, all at the same time.
+    static func fetch(_ addresses: [String]) async {
+        let missing = missing(addresses)
+        guard !missing.isEmpty else { return }
+        await withTaskGroup(of: Void.self) { group in
+            for address in missing {
+                guard let url = URL(string: address), url.scheme == "https" else { continue }
+                group.addTask { await download(url, to: file(for: address)) }
+            }
+        }
+        FailedPictures.add(missing.filter { !FileManager.default.fileExists(atPath: file(for: $0).path) })
+        removeOldPhotos()
+    }
+
+    /// JPEG data filling `size` (in points, drawn at 2x), or nil when there is no usable photo. Call `fetch` first.
+    static func photo(for address: String, filling size: CGSize, gray: Bool = false) -> Data? {
+        let file = file(for: address)
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         // YouTube's 4:3 thumbnails have black bars above and below the 16:9 picture.
@@ -246,7 +386,6 @@ enum PhotoStore {
               let data = jpeg(small) else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
-        removeOldPhotos()
     }
 
     private static func removeOldPhotos() {
@@ -310,11 +449,29 @@ struct Backdrop {
         guard let url else { return nil }
         // Each desktop (Space) can have its own wallpaper, and macOS keeps widgets out of folders such as
         // Downloads. A copy with the same name in Pictures is used when the original can't be read.
-        guard let picture = read(url) ?? read(pictures.appending(path: url.lastPathComponent)) else {
-            log.notice("Wallpaper can't be read; using a plain background")
-            return nil
+        for file in [url, pictures.appending(path: url.lastPathComponent)] {
+            let changed = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+            let key = "\(file.path) \(changed?.timeIntervalSince1970 ?? 0) \(gray) \(aspect)" as NSString
+            if let ready = made.object(forKey: key) { return ready.backdrop }
+            guard let picture = read(file) else { continue }
+            let backdrop = make(from: picture, gray: gray, aspect: aspect)
+            if let backdrop { made.setObject(Made(backdrop), forKey: key) }
+            return backdrop
         }
-        return make(from: picture, gray: gray, aspect: aspect)
+        log.notice("Wallpaper can't be read; using a plain background")
+        return nil
+    }
+
+    /// Glass already made for this wallpaper, so a redraw doesn't blur it again.
+    private static let made: NSCache<NSString, Made> = {
+        let cache = NSCache<NSString, Made>()
+        cache.countLimit = 6
+        return cache
+    }()
+
+    private final class Made {
+        let backdrop: Backdrop
+        init(_ backdrop: Backdrop) { self.backdrop = backdrop }
     }
 
     private static let log = Logger(subsystem: "io.github.yaheshmaheshwaran.eosyn", category: "widget")
@@ -341,10 +498,10 @@ struct Backdrop {
             part = part.insetBy(dx: 0, dy: (part.height - part.width / aspect) / 2)
         }
         guard let cut = picture.cropping(to: part.integral) else { return nil }
-        let scale = 360 / CGFloat(cut.width)
+        let scale = 180 / CGFloat(cut.width)  // small is enough for a blur, and quicker to draw
         let small = CIImage(cgImage: cut).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         let blurred = small.clampedToExtent()
-            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 22])
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 11])
             .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: gray ? 0 : 1.35])
             .cropped(to: small.extent)
         guard let result = context.createCGImage(blurred, from: small.extent.integral.insetBy(dx: 1, dy: 1)),
@@ -488,7 +645,7 @@ struct FrostedGlass: View {
 }
 
 /// Two soft lights on the glass. macOS animates a widget only when it redraws,
-/// so the lights glide to their next place on each timeline entry and after each click.
+/// so the lights glide to their next place with every slide and every click.
 struct MistBackground: View {
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -523,16 +680,19 @@ struct MistBackground: View {
 
 struct NewsEntry: TimelineEntry {
     var date: Date
-    let items: [NewsItem]      // the lead story first
+    var items: [NewsItem]      // the story on the slide first, then the ones that follow
     let updated: Date?
     let enabled: Set<String>
     let offline: Bool
     let logos: [String: Data]
     let today: Int             // stories in the last 24 hours (switched-on categories)
-    var photo: Data?           // the lead story's photo
+    var photo: Data?           // that story's photo
     var appearance = WidgetAppearance.automatic
     var backdrop: Backdrop?    // the blurred wallpaper
     var phase = 0              // where the gradient's lights are
+    var slides = 1             // how many slides there are
+    var slide = 0              // which one this is
+    var forward = true         // which way it slides in
 
     static let sample: NewsEntry = {
         func hoursAgo(_ h: Double) -> String { ISO8601DateFormatter().string(from: Date().addingTimeInterval(-h * 3600)) }
@@ -547,7 +707,7 @@ struct NewsEntry: TimelineEntry {
             story("4", "Start-ups, funding and launches", "Startups", 5),
             story("5", "The latest AI podcast episodes", "Podcasts", 8),
             story("6", "Updates from the big AI labs", "Updates", 9),
-        ], updated: Date(), enabled: Set(NewsCategory.allCases.map(\.rawValue)), offline: false, logos: [:], today: 6)
+        ], updated: Date(), enabled: Set(NewsCategory.allCases.map(\.rawValue)), offline: false, logos: [:], today: 6, slides: 6)
     }()
 }
 
@@ -556,46 +716,60 @@ struct Provider: AppIntentTimelineProvider {
 
     func snapshot(for settings: EosynWidgetSettings, in context: Context) async -> NewsEntry {
         if context.isPreview, !NewsStore.hasCopy { return .sample }
-        return await makeEntry(settings, context.family)
+        return await makeEntries(settings, context.family, until: nil).entries[0]
     }
 
     func timeline(for settings: EosynWidgetSettings, in context: Context) async -> Timeline<NewsEntry> {
-        let first = await makeEntry(settings, context.family)
-        let end = first.date.addingTimeInterval(refreshInterval)
-        // One entry now, then one at each 5-minute mark until the next download:
-        // the gradient glides and the story ages stay right.
-        var entries = [first]
-        var next = Date(timeIntervalSince1970: (floor(first.date.timeIntervalSince1970 / glideInterval) + 1) * glideInterval)
-        while next < end {
-            var entry = first
-            entry.date = next
-            entry.phase = Self.phase(at: next)
-            entries.append(entry)
-            next += glideInterval
-        }
-        return Timeline(entries: entries, policy: .after(end))
+        let end = Date().addingTimeInterval(refreshInterval)
+        let (entries, refresh) = await makeEntries(settings, context.family, until: end, fast: LastClick.isRecent)
+        return Timeline(entries: entries, policy: .after(refresh ?? end))
     }
 
-    /// Moves on by one every 5 minutes and with every category click.
-    static func phase(at date: Date) -> Int {
-        Int(date.timeIntervalSince1970 / glideInterval) + WidgetToggles.clicks
-    }
-
-    private func makeEntry(_ settings: EosynWidgetSettings, _ family: WidgetFamily) async -> NewsEntry {
+    /// One entry for now, then one for each time the widget slides on by itself before `end`.
+    /// `fast` makes only the first, without waiting for the internet; `refresh` says when to make the rest.
+    private func makeEntries(_ settings: EosynWidgetSettings, _ family: WidgetFamily, until end: Date?, fast: Bool = false) async -> (entries: [NewsEntry], refresh: Date?) {
         let enabled = WidgetToggles.enabled
-        let (feed, offline) = await NewsStore.load(preferCacheYoungerThan: quickCacheAge)
-        let matching = (feed?.items ?? []).filter { !Set($0.categories).isDisjoint(with: enabled) }
-        let items = Self.leadFirst(matching)
+        let (feed, offline) = await NewsStore.load(preferCacheYoungerThan: fast ? 24 * 3600 : quickCacheAge)
+        let items = Self.leadFirst((feed?.items ?? []).filter { !Set($0.categories).isDisjoint(with: enabled) })
+        let deck = Array(items.prefix(maxSlides))
         let gray = settings.look == .faded
-        async let logos = LogoStore.images(for: items.dropFirst().prefix(family.listCount).compactMap(\.logo))
-        var photo: Data?
-        if let address = items.first?.image { photo = await PhotoStore.photo(for: address, filling: family.photoSize, gray: gray) }
+        let photos = deck.compactMap(\.image)
+        async let fetched: Void = fast ? () : PhotoStore.fetch(photos)
+        var logos = await LogoStore.images(for: deck.compactMap(\.logo), download: !fast)
+        let incomplete = fast && (!PhotoStore.missing(photos).isEmpty
+            || deck.compactMap(\.logo).contains { logos[$0] == nil && !FailedPictures.includes($0) })
+        if gray { logos = logos.mapValues(PhotoStore.gray) }
+        await fetched
         let backdrop = await Backdrop.current(gray: gray, aspect: family.aspect)
         let now = Date()
         let today = items.filter { (0..<(24 * 3600)).contains(now.timeIntervalSince($0.publishedDate)) }.count
-        return NewsEntry(date: now, items: items, updated: feed.flatMap { parseISODate($0.generatedAt) },
-                         enabled: enabled, offline: offline, logos: gray ? await logos.mapValues(PhotoStore.gray) : await logos, today: today, photo: photo,
-                         appearance: settings.look, backdrop: backdrop, phase: Self.phase(at: now))
+        var entry = NewsEntry(date: now, items: items, updated: feed.flatMap { parseISODate($0.generatedAt) },
+                              enabled: enabled, offline: offline, logos: logos, today: today,
+                              appearance: settings.look, backdrop: backdrop, phase: WidgetToggles.clicks)
+        guard let place = SlidePlace.current(for: family.description, deck: deck, now: now) else { return ([entry], nil) }
+
+        var dates = [now]
+        var next = place.since.addingTimeInterval(Double(place.ticks(at: now) + 1) * slideInterval)
+        let refresh = fast ? (incomplete ? min(next, LastClick.followUp) : next) : nil
+        if !fast, let end, deck.count > 1 {
+            while next < end {
+                dates.append(next)
+                next += slideInterval
+            }
+        }
+        let entries = dates.map { date in
+            // Half a second later, so rounding can't leave an entry on the slide before.
+            let index = place.index(in: deck, at: date.addingTimeInterval(0.5))
+            entry.date = date
+            entry.items = Array(deck[index...] + deck[..<index])
+            entry.photo = deck[index].image.flatMap { PhotoStore.photo(for: $0, filling: family.photoSize, gray: gray) }
+            entry.phase = index + WidgetToggles.clicks
+            entry.slides = deck.count
+            entry.slide = index
+            entry.forward = place.ticks(at: date.addingTimeInterval(0.5)) > 0 || place.forward
+            return entry
+        }
+        return (entries, refresh)
     }
 
     /// Same rule as the app's front page: lead with a story that has a photo, a podcast only if nothing else does.
@@ -610,19 +784,10 @@ struct Provider: AppIntentTimelineProvider {
 }
 
 extension WidgetFamily {
-    /// Stories listed under or beside the lead.
-    var listCount: Int {
-        switch self {
-        case .systemLarge: return 3  // 2 when the lead has a photo
-        case .systemExtraLarge: return 5
-        default: return 0
-        }
-    }
-
     /// Width compared with height.
     var aspect: CGFloat { self == .systemSmall || self == .systemLarge ? 1 : 2.07 }
 
-    /// The lead photo's size in points.
+    /// The slide's size in points.
     var photoSize: CGSize {
         switch self {
         case .systemSmall: return CGSize(width: 142, height: 74)
@@ -645,24 +810,34 @@ struct ToggleBar: View {
         HStack(spacing: 6) {
             ForEach(NewsCategory.allCases, id: \.self) { cat in
                 let on = enabled.contains(cat.rawValue)
-                Button(intent: ToggleCategoryIntent(category: cat.rawValue)) {
-                    HStack(spacing: 4) {
-                        Image(systemName: cat.symbol).font(.system(size: 9.5, weight: .bold))
-                        if labels { Text(cat.label).font(.system(size: 11, weight: .semibold)).fixedSize() }
-                    }
-                    .padding(.horizontal, labels ? 9 : 0)
-                    .frame(width: labels ? nil : 22, height: 22)
-                    .foregroundStyle(on ? look.onInk : look.ink2)
-                    .background(Capsule().fill(fill(on)))
-                    .overlay(RoundedRectangle(cornerRadius: 10.5).inset(by: 0.5).stroke(on ? Color.clear : look.ink2.opacity(0.35), lineWidth: 1))
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .help(on ? "Hide \(cat.label)" : "Show \(cat.label)")
-                .accessibilityLabel(cat.label)
-                .accessibilityValue(on ? "On" : "Off")
+                Toggle(isOn: on, intent: ToggleCategoryIntent(category: cat.rawValue)) { Text(cat.label) }
+                    .toggleStyle(CategoryStyle(category: cat, label: labels))
+                    .help(on ? "Hide \(cat.label)" : "Show \(cat.label)")
             }
         }
+    }
+}
+
+/// A category button. It is a toggle because macOS switches those at once, before the widget is redrawn.
+struct CategoryStyle: ToggleStyle {
+    @Environment(\.look) private var look
+    let category: NewsCategory
+    let label: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let on = configuration.isOn
+        HStack(spacing: 4) {
+            Image(systemName: category.symbol).font(.system(size: 9.5, weight: .bold)).accessibilityHidden(true)
+            if label { configuration.label.font(.system(size: 11, weight: .semibold)).fixedSize() }
+        }
+        .padding(.horizontal, label ? 9 : 0)
+        .frame(width: label ? nil : 22, height: 22)
+        .foregroundStyle(on ? look.onInk : look.ink2)
+        .background(Capsule().fill(fill(on)))
+        .overlay(RoundedRectangle(cornerRadius: 10.5).inset(by: 0.5).stroke(on ? Color.clear : look.ink2.opacity(0.35), lineWidth: 1))
+        .contentShape(Capsule())
+        .accessibilityLabel(category.label)
+        .accessibilityValue(on ? "On" : "Off")
     }
 
     private func fill(_ on: Bool) -> Color {
@@ -686,18 +861,132 @@ struct Picture: View {
     }
 }
 
-struct LeadPhoto: View {
+/// The arrows and dots, drawn as pictures so they keep their see-through dark backing
+/// when macOS recolours widgets (it would turn a dark shape white).
+enum SlideArt {
+    static func arrow(forward: Bool, clicked: Bool) -> NSImage {
+        draw(CGSize(width: 22, height: 22)) { c in
+            c.setFillColor(clicked ? CGColor(gray: 1, alpha: 0.9) : CGColor(gray: 0.06, alpha: 0.4))
+            c.fillEllipse(in: CGRect(x: 0, y: 0, width: 22, height: 22))
+            let tip: CGFloat = forward ? 13 : 9, back: CGFloat = forward ? 9.4 : 12.6
+            c.setStrokeColor(CGColor(gray: clicked ? 0.1 : 1, alpha: 0.95))
+            c.setLineWidth(1.9)
+            c.setLineCap(.round)
+            c.setLineJoin(.round)
+            c.addLines(between: [CGPoint(x: back, y: 7), CGPoint(x: tip, y: 11), CGPoint(x: back, y: 15)])
+            c.strokePath()
+        }
+    }
+
+    static func dots(_ count: Int, on: Int) -> NSImage {
+        draw(CGSize(width: CGFloat(count) * 9 + 7, height: 12)) { c in
+            let area = CGRect(x: 0, y: 0, width: CGFloat(count) * 9 + 7, height: 12)
+            c.setFillColor(CGColor(gray: 0.06, alpha: 0.28))
+            c.addPath(CGPath(roundedRect: area, cornerWidth: 6, cornerHeight: 6, transform: nil))
+            c.fillPath()
+            for n in 0..<count {
+                c.setFillColor(CGColor(gray: 1, alpha: n == on ? 1 : 0.5))
+                c.fillEllipse(in: CGRect(x: 5.5 + CGFloat(n) * 9, y: 3.5, width: 5, height: 5))
+            }
+        }
+    }
+
+    private static func draw(_ size: CGSize, _ paint: (CGContext) -> Void) -> NSImage {
+        let scale: CGFloat = 3
+        guard let c = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
+                                bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return NSImage(size: size) }
+        c.scaleBy(x: scale, y: scale)
+        paint(c)
+        return c.makeImage().map { NSImage(cgImage: $0, size: size) } ?? NSImage(size: size)
+    }
+}
+
+/// The story's picture, sliding sideways to the next one, with see-through arrows and dots on top.
+/// A story without a photo shows its company's logo on a soft panel.
+struct SlidePicture: View {
     @Environment(\.look) private var look
-    let image: NSImage
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let entry: NewsEntry
+    let item: NewsItem
+    let family: WidgetFamily
     var height: CGFloat = .infinity  // at most; it shrinks when the words need the room (sizes differ between Macs)
 
     var body: some View {
         // The frame decides the size; the picture fills it and is cut to fit.
         Color.clear
-            .overlay { Picture(image: image).aspectRatio(contentMode: .fill).opacity(look.gray ? 0.8 : 1) }
+            .overlay {
+                ZStack {
+                    page
+                        .id(item.id)
+                        .transition(reduceMotion ? .opacity : .push(from: entry.forward ? .trailing : .leading))
+                }
+                .animation(.smooth(duration: 0.3), value: item.id)
+            }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(alignment: .bottom) {
+                if entry.slides > 1 {
+                    Picture(image: SlideArt.dots(entry.slides, on: entry.slide))
+                        .frame(width: CGFloat(entry.slides) * 9 + 7, height: 12)
+                        .padding(.bottom, 5)
+                        .allowsHitTesting(false)
+                        .accessibilityLabel("Story \(entry.slide + 1) of \(entry.slides)")
+                }
+            }
+            .overlay {
+                if entry.slides > 1 {
+                    HStack(spacing: 0) {
+                        arrow(forward: false)
+                        Spacer(minLength: 0)
+                        arrow(forward: true)
+                    }
+                }
+            }
             .frame(minHeight: 50, maxHeight: height)
+    }
+
+    @ViewBuilder private var page: some View {
+        if family == .systemSmall { picture } else { StoryLink(item: item) { picture } }  // small widgets open one link
+    }
+
+    private var picture: some View {
+        Color.clear
+            .overlay {
+                if let image = entry.photo.flatMap(NSImage.init(data:)) {
+                    Picture(image: image).aspectRatio(contentMode: .fill).opacity(look.gray ? 0.8 : 1)
+                } else {
+                    ZStack {
+                        look.ink.opacity(0.1)
+                        Logo(item: item, data: item.logo.flatMap { entry.logos[$0] }, size: family == .systemSmall ? 30 : 52)
+                    }
+                }
+            }
+            .clipped()
+            .contentShape(Rectangle())
             .accessibilityHidden(true)
+    }
+
+    private func arrow(forward: Bool) -> some View {
+        Toggle(isOn: false, intent: SlideIntent(forward: forward, size: family.description)) {
+            Text(forward ? "Next story" : "Previous story")
+        }
+        .toggleStyle(ArrowStyle(forward: forward))
+        .help(forward ? "Next story" : "Previous story")
+    }
+}
+
+/// An arrow. It is a toggle so that it lights up at once when clicked; the redrawn widget has it off again.
+struct ArrowStyle: ToggleStyle {
+    let forward: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Picture(image: SlideArt.arrow(forward: forward, clicked: configuration.isOn))
+            .frame(width: 22, height: 22)
+            .padding(.horizontal, 6)
+            .frame(width: 44, alignment: forward ? .trailing : .leading)
+            .frame(maxHeight: .infinity)  // the whole edge of the picture can be clicked, not only the circle
+            .contentShape(Rectangle())
+            .accessibilityLabel(forward ? "Next story" : "Previous story")
     }
 }
 
@@ -705,7 +994,7 @@ struct Logo: View {
     @Environment(\.look) private var look
     let item: NewsItem
     let data: Data?
-    private let size: CGFloat = 26
+    var size: CGFloat = 26
 
     var body: some View {
         let video = (item.logo ?? "").contains("ytimg")
@@ -718,13 +1007,13 @@ struct Logo: View {
                     .background(look.system ? Color.white.opacity(0.3) : .white)
             } else {
                 Text(String((item.logoName ?? item.source).prefix(1)).uppercased())
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: size * 0.46, weight: .bold))
                     .foregroundStyle(look.system ? .white : Color(hex: 0x444444))
                     .frame(width: size, height: size)
                     .background(look.system ? Color.white.opacity(0.2) : .white)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
         .accessibilityHidden(true)
     }
 }
@@ -741,6 +1030,7 @@ struct Headline: View {
             .foregroundStyle(look.ink)
             .lineLimit(lines)
             .multilineTextAlignment(.leading)
+            .contentTransition(.opacity)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -845,7 +1135,7 @@ struct EmptyMessage: View {
     }
 }
 
-/// The front page in each size: the lead story with its photo, then more stories when there is room.
+/// The front page in each size: the slide with its headline, then the stories that follow when there is room.
 struct FrontPage: View {
     let entry: NewsEntry
     let family: WidgetFamily
@@ -863,19 +1153,10 @@ struct FrontPage: View {
         }
     }
 
-    private var photo: NSImage? { entry.photo.flatMap(NSImage.init(data:)) }
-
     private func small(_ lead: NewsItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let photo {
-                LeadPhoto(image: photo, height: 74).padding(.bottom, 7).zIndex(1).layoutPriority(1)
-                Headline(text: lead.title, size: 12.5, lines: 2)
-            } else {
-                VStack(alignment: .leading, spacing: 3) {
-                    Meta(item: lead, now: entry.date)
-                    Headline(text: lead.title, size: 13.5, lines: 5)
-                }
-            }
+            SlidePicture(entry: entry, item: lead, family: family, height: 74).padding(.bottom, 7).zIndex(1).layoutPriority(1)
+            Headline(text: lead.title, size: 12.5, lines: 2)
             Spacer(minLength: 4)
             ToggleBar(enabled: entry.enabled).zIndex(1)
         }
@@ -885,9 +1166,7 @@ struct FrontPage: View {
 
     private func medium(_ lead: NewsItem) -> some View {
         HStack(spacing: 14) {
-            if let photo {
-                StoryLink(item: lead) { LeadPhoto(image: photo).aspectRatio(1, contentMode: .fit) }.zIndex(1)
-            }
+            SlidePicture(entry: entry, item: lead, family: family).aspectRatio(1, contentMode: .fit).zIndex(1)
             VStack(alignment: .leading, spacing: 0) {
                 StoryLink(item: lead) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -905,19 +1184,18 @@ struct FrontPage: View {
     private func large(_ lead: NewsItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             TitleBar(entry: entry).padding(.bottom, 11)
-            StoryLink(item: lead) {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let photo { LeadPhoto(image: photo, height: 160).padding(.bottom, 9).zIndex(1).layoutPriority(1) }
+            VStack(alignment: .leading, spacing: 0) {
+                SlidePicture(entry: entry, item: lead, family: family, height: 160).padding(.bottom, 9).zIndex(1).layoutPriority(1)
+                StoryLink(item: lead) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Headline(text: lead.title, size: photo == nil ? 19 : 15, lines: photo == nil ? 4 : 2)
+                        Headline(text: lead.title, size: 15, lines: 2)
                         Meta(item: lead, now: entry.date)
                     }
                 }
             }
             .layoutPriority(1)
             Spacer(minLength: 9)
-            // Without a photo there is room for more stories.
-            rows(photo == nil ? 3 : 2, lines: 1, ruleFirst: true)
+            rows(2, lines: 1, ruleFirst: true)
         }
     }
 
@@ -926,11 +1204,11 @@ struct FrontPage: View {
             TitleBar(entry: entry, labels: true)
             GeometryReader { box in
                 HStack(alignment: .top, spacing: 24) {
-                    StoryLink(item: lead) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            if let photo { LeadPhoto(image: photo, height: 210).padding(.bottom, 10).zIndex(1).layoutPriority(1) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        SlidePicture(entry: entry, item: lead, family: family, height: 210).padding(.bottom, 10).zIndex(1).layoutPriority(1)
+                        StoryLink(item: lead) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Headline(text: lead.title, size: photo == nil ? 26 : 19, lines: photo == nil ? 6 : 3)
+                                Headline(text: lead.title, size: 19, lines: 3)
                                 Meta(item: lead, now: entry.date)
                             }
                         }
@@ -940,7 +1218,6 @@ struct FrontPage: View {
                     ViewThatFits(in: .vertical) {
                         rows(5, lines: 2)
                         rows(4, lines: 2)
-                        rows(3, lines: 2)
                     }
                 }
             }
@@ -998,7 +1275,7 @@ struct EosynWidget: Widget {
             EosynWidgetView(entry: entry)
         }
         .configurationDisplayName("Eosyn AI News")
-        .description("Daily AI news from trusted sources. Click the category buttons to switch them on or off.")
+        .description("Daily AI news from trusted sources. Click the arrows for the next story and the category buttons to switch them on or off.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
         .contentMarginsDisabled()  // the gradient reaches the edges; the page adds its own margins
     }
