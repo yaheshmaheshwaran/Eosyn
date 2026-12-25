@@ -1,67 +1,83 @@
-import 'dart:math' as math;
+import 'dart:ui';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
+import 'accessibility.dart';
 import 'theme.dart';
 
-/// The round glass "open" button from the design: a soft, lit disc with a ↗ arrow.
-class OrbButton extends StatefulWidget {
-  const OrbButton({super.key, required this.onTap, required this.tooltip, this.size = 36, this.onColor = false});
+/// Base for everything clickable: hover, pressed and keyboard-focus states,
+/// Return/Space to activate, and one label for VoiceOver.
+class Pressable extends StatefulWidget {
+  const Pressable({
+    super.key,
+    required this.onTap,
+    required this.label,
+    required this.builder,
+    this.radius = Corner.item,
+    this.link = false,
+    this.selected,
+    this.toggled,
+    this.focusNode,
+  });
 
   final VoidCallback onTap;
-  final String tooltip;
-  final double size;
-  final bool onColor; // placed on a coloured card: white glass instead of light glass
+  final String label;
+  final Widget Function(BuildContext context, bool hover, bool pressed) builder;
+  final double radius; // of the focus ring
+  final bool link;
+  final bool? selected;
+  final bool? toggled;
+  final FocusNode? focusNode;
 
   @override
-  State<OrbButton> createState() => _OrbButtonState();
+  State<Pressable> createState() => _PressableState();
 }
 
-class _OrbButtonState extends State<OrbButton> {
+class _PressableState extends State<Pressable> {
   bool _hover = false;
+  bool _pressed = false;
+  bool _focus = false;
+
+  Object? _activate(Intent _) {
+    widget.onTap();
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    final s = widget.size;
-    final glassTop = widget.onColor ? Colors.white.withValues(alpha: 0.42) : (p.isDark ? const Color(0xFF4A3A30) : Colors.white);
-    final glassBottom =
-        widget.onColor ? Colors.white.withValues(alpha: 0.12) : (p.isDark ? const Color(0xFF2E231C) : const Color(0xFFF1E6D5));
-    final arrow = widget.onColor ? Colors.white : p.text;
-    return Tooltip(
-      message: widget.tooltip,
-      child: Semantics(
-        button: true,
-        label: widget.tooltip,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hover = true),
-          onExit: (_) => setState(() => _hover = false),
-          child: GestureDetector(
-            onTap: widget.onTap,
-            child: AnimatedScale(
-              scale: _hover ? 1.06 : 1,
-              duration: const Duration(milliseconds: 140),
-              child: Container(
-                width: s,
-                height: s,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    center: const Alignment(-0.35, -0.45),
-                    radius: 0.95,
-                    colors: [glassTop, glassBottom],
-                  ),
-                  border: Border.all(
-                      color: widget.onColor ? Colors.white.withValues(alpha: 0.7) : (p.isDark ? const Color(0xFF5A473B) : Colors.white),
-                      width: 1),
-                  boxShadow: [
-                    BoxShadow(color: Colors.black.withValues(alpha: p.isDark ? 0.35 : 0.10), blurRadius: 10, offset: const Offset(0, 3)),
-                  ],
-                ),
-                child: Icon(Icons.north_east_rounded, size: s * 0.42, color: arrow),
-              ),
+    return Semantics(
+      button: !widget.link && widget.toggled == null,
+      link: widget.link,
+      selected: widget.selected,
+      toggled: widget.toggled,
+      label: widget.label,
+      onTap: widget.onTap,
+      excludeSemantics: true,
+      child: FocusableActionDetector(
+        focusNode: widget.focusNode,
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        onShowFocusHighlight: (v) => setState(() => _focus = v),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: _activate),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(onInvoke: _activate),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius),
+              border: _focus
+                  ? Border.all(color: p.accent.withValues(alpha: 0.55), width: 2.5, strokeAlign: BorderSide.strokeAlignOutside)
+                  : null,
             ),
+            child: widget.builder(context, _hover, _pressed),
           ),
         ),
       ),
@@ -69,170 +85,129 @@ class _OrbButtonState extends State<OrbButton> {
   }
 }
 
-/// A thin wave through the values with dots on the two highest points.
-class Sparkline extends StatelessWidget {
-  const Sparkline({super.key, required this.values, required this.color, this.width = 120, this.height = 40});
+/// Frosted glass for controls that float over scrolling stories. Solid with Reduce Transparency.
+class Glass extends StatelessWidget {
+  const Glass({super.key, required this.child, this.highlight = false, this.focused = false});
 
-  final List<int> values;
-  final Color color;
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size(width, height), painter: _WavePainter(values, color));
-}
-
-class _WavePainter extends CustomPainter {
-  _WavePainter(this.values, this.color);
-  final List<int> values;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (values.length < 2) return;
-    final maxV = math.max(1, values.reduce(math.max)).toDouble();
-    final dx = size.width / (values.length - 1);
-    final pts = [
-      for (var i = 0; i < values.length; i++)
-        Offset(i * dx, size.height - 4 - (values[i] / maxV) * (size.height - 8)),
-    ];
-    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
-    for (var i = 0; i < pts.length - 1; i++) {
-      final mid = (pts[i].dx + pts[i + 1].dx) / 2;
-      path.cubicTo(mid, pts[i].dy, mid, pts[i + 1].dy, pts[i + 1].dx, pts[i + 1].dy);
-    }
-    canvas.drawPath(
-        path,
-        Paint()
-          ..color = color.withValues(alpha: 0.75)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..strokeCap = StrokeCap.round);
-    final order = List<int>.generate(values.length, (i) => i)..sort((a, b) => values[b].compareTo(values[a]));
-    for (final i in order.take(2)) {
-      if (values[i] == 0) continue;
-      canvas.drawCircle(pts[i], 3.5, Paint()..color = color);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_WavePainter old) => old.values != values || old.color != color;
-}
-
-/// Thin slanted bars, as in the design's "New models" card.
-class TickBars extends StatelessWidget {
-  const TickBars({super.key, required this.values, required this.color, this.width = 120, this.height = 40});
-
-  final List<int> values;
-  final Color color;
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size(width, height), painter: _TickPainter(values, color));
-}
-
-class _TickPainter extends CustomPainter {
-  _TickPainter(this.values, this.color);
-  final List<int> values;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final base = size.height - 2;
-    canvas.drawLine(Offset(0, base), Offset(size.width, base),
-        Paint()
-          ..color = color.withValues(alpha: 0.25)
-          ..strokeWidth = 1);
-    if (values.isEmpty) return;
-    final maxV = math.max(1, values.reduce(math.max)).toDouble();
-    final step = size.width / (values.length + 1);
-    for (var i = 0; i < values.length; i++) {
-      final h = 3 + (values[i] / maxV) * (size.height - 8);
-      final x = step * (i + 1);
-      canvas.drawLine(Offset(x - h * 0.22, base), Offset(x + h * 0.0, base - h),
-          Paint()
-            ..color = color.withValues(alpha: values[i] == 0 ? 0.3 : 0.85)
-            ..strokeWidth = 1.6
-            ..strokeCap = StrokeCap.round);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TickPainter old) => old.values != values || old.color != color;
-}
-
-/// Summary card: title, big number with a small "+N", a mini chart and the open button.
-class StatCard extends StatelessWidget {
-  const StatCard({
-    super.key,
-    required this.title,
-    required this.value,
-    required this.delta,
-    required this.chart,
-    required this.onOpen,
-    this.featured = false,
-  });
-
-  final String title;
-  final int value;
-  final String delta;
-  final Widget chart;
-  final VoidCallback onOpen;
-  final bool featured; // the terracotta→apricot hero card
+  final Widget child;
+  final bool highlight;
+  final bool focused;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    final fg = featured ? Colors.white : p.text;
-    return Container(
-      height: 156,
-      padding: const EdgeInsets.fromLTRB(20, 18, 18, 18),
+    final radius = BorderRadius.circular(17);
+    final solid = displaySettings.value.reduceTransparency;
+    Widget surface = AnimatedContainer(
+      duration: Motion.quick,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: featured
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: p.isDark ? const [Color(0xFFB5583A), Color(0xFF8E3F2A)] : const [Color(0xFFC0613F), Color(0xFF9E4A2E)],
-              )
-            : null,
-        color: featured ? null : p.card,
-        border: featured ? null : Border.all(color: p.hairline, width: 0.5),
+        color: Color.alphaBlend(highlight ? p.fill : Colors.transparent, solid ? p.raised : p.glass),
+        borderRadius: radius,
+        border: Border.all(
+          color: focused ? p.accent.withValues(alpha: 0.55) : p.glassEdge,
+          width: focused ? 2 : 0.5,
+        ),
+      ),
+      child: child,
+    );
+    if (!solid) {
+      surface = BackdropFilter(filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18), child: surface);
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: (featured ? p.accent : Colors.black).withValues(alpha: featured ? 0.22 : (p.isDark ? 0.22 : 0.035)),
-            blurRadius: featured ? 28 : 22,
-            spreadRadius: -6,
-            offset: const Offset(0, 10),
+            color: Colors.black.withValues(alpha: p.isDark ? 0.25 : 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+            blurStyle: BlurStyle.outer,
           ),
         ],
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: fg))),
-          OrbButton(onTap: onOpen, tooltip: 'Open $title', size: 40, onColor: featured),
-        ]),
-        const Spacer(),
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text('$value',
-              style: TextStyle(fontSize: 44, fontWeight: FontWeight.w500, letterSpacing: -1.8, height: 1, color: fg)),
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 26),
-            child: Text(delta,
-                style: TextStyle(fontSize: 13, color: featured ? Colors.white.withValues(alpha: 0.85) : p.secondary)),
-          ),
-          const Spacer(),
-          chart,
-        ]),
-      ]),
+      child: ClipRRect(borderRadius: radius, child: surface),
     );
   }
 }
 
-/// macOS-style two-option segmented control.
+/// Round glass button with one icon.
+class GlassButton extends StatelessWidget {
+  const GlassButton({super.key, required this.icon, required this.label, required this.onTap, this.spinning = false});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool spinning;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        label: label,
+        radius: 17,
+        builder: (_, hover, pressed) => AnimatedScale(
+          scale: pressed ? 0.93 : 1,
+          duration: Motion.move,
+          curve: Motion.spring,
+          child: Glass(
+            highlight: hover,
+            child: SizedBox.square(dimension: 34, child: Center(child: Spin(on: spinning, child: Icon(icon, size: 16, color: p.text)))),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Turns its child while [on]; with Reduce Motion it stays still.
+class Spin extends StatefulWidget {
+  const Spin({super.key, required this.on, required this.child});
+
+  final bool on;
+  final Widget child;
+
+  @override
+  State<Spin> createState() => _SpinState();
+}
+
+class _SpinState extends State<Spin> with SingleTickerProviderStateMixin {
+  late final _turn = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+
+  void _sync() {
+    if (widget.on && !Motion.reduced) {
+      if (!_turn.isAnimating) _turn.repeat();
+    } else if (_turn.isAnimating) {
+      _turn.animateTo(1, curve: Curves.easeOut).then((_) => _turn.value = 0, onError: (_) {});
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(Spin old) {
+    super.didUpdateWidget(old);
+    if (old.on != widget.on) _sync();
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RotationTransition(turns: _turn, child: widget.child);
+}
+
+/// Glass segmented control with a sliding thumb.
 class Segmented extends StatelessWidget {
   const Segmented({super.key, required this.labels, required this.index, required this.onChanged});
 
@@ -243,40 +218,207 @@ class Segmented extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(color: p.field, borderRadius: BorderRadius.circular(9)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (var i = 0; i < labels.length; i++)
-          Semantics(
-            button: true,
-            selected: i == index,
-            child: GestureDetector(
-              onTap: () => onChanged(i),
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  height: 26,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: i == index ? p.card : Colors.transparent,
-                    borderRadius: BorderRadius.circular(7),
-                    boxShadow: i == index
-                        ? [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 3, offset: const Offset(0, 1))]
-                        : null,
+    const segment = 66.0;
+    return Glass(
+      child: SizedBox(
+        width: segment * labels.length + 6,
+        height: 34,
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Stack(children: [
+            AnimatedAlign(
+              alignment: Alignment(-1 + 2 * index / (labels.length - 1), 0),
+              duration: Motion.move,
+              curve: Motion.spring,
+              child: FractionallySizedBox(
+                widthFactor: 1 / labels.length,
+                heightFactor: 1,
+                child: DecoratedBox(decoration: BoxDecoration(color: p.fillStrong, borderRadius: BorderRadius.circular(14))),
+              ),
+            ),
+            Row(children: [
+              for (final (i, label) in labels.indexed)
+                Expanded(
+                  child: Pressable(
+                    onTap: () => onChanged(i),
+                    label: label,
+                    selected: i == index,
+                    radius: 14,
+                    builder: (_, _, _) => Center(
+                      child: Text(label,
+                          maxLines: 1,
+                          style: Type.body.copyWith(
+                              fontWeight: i == index ? FontWeight.w600 : FontWeight.w500,
+                              color: i == index ? p.text : p.secondary)),
+                    ),
                   ),
-                  child: Text(labels[i],
-                      style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: i == index ? FontWeight.w600 : FontWeight.w500,
-                          color: i == index ? p.text : p.secondary)),
                 ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Glass search field that widens while in use. Escape clears it, then leaves it.
+class SearchBox extends StatefulWidget {
+  const SearchBox({super.key, required this.controller, required this.focusNode, required this.onChanged, this.wide = true});
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+  final bool wide;
+
+  @override
+  State<SearchBox> createState() => _SearchBoxState();
+}
+
+class _SearchBoxState extends State<SearchBox> {
+  late final _changes = Listenable.merge([widget.controller, widget.focusNode]);
+
+  void _clear() {
+    widget.controller.clear();
+    widget.onChanged('');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return ListenableBuilder(
+      listenable: _changes,
+      builder: (context, _) {
+        final focused = widget.focusNode.hasFocus;
+        return AnimatedContainer(
+          duration: Motion.move,
+          curve: Motion.ease,
+          width: (widget.wide ? 200 : 150) + (focused ? 40 : 0),
+          height: 34,
+          child: Glass(
+            focused: focused,
+            child: Row(children: [
+              const SizedBox(width: 11),
+              Icon(CupertinoIcons.search, size: 15, color: p.secondary),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Actions(
+                  actions: {
+                    DismissIntent: CallbackAction<DismissIntent>(onInvoke: (_) {
+                      widget.controller.text.isEmpty ? widget.focusNode.unfocus() : _clear();
+                      return null;
+                    }),
+                  },
+                  child: TextField(
+                    controller: widget.controller,
+                    focusNode: widget.focusNode,
+                    onChanged: widget.onChanged,
+                    style: Type.body.copyWith(color: p.text),
+                    cursorHeight: 15,
+                    cursorWidth: 1.5,
+                    decoration: InputDecoration.collapsed(
+                        hintText: 'Search', hintStyle: Type.body.copyWith(color: p.secondary)),
+                  ),
+                ),
+              ),
+              if (widget.controller.text.isNotEmpty)
+                Pressable(
+                  onTap: _clear,
+                  label: 'Clear search',
+                  builder: (_, hover, _) => Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Icon(CupertinoIcons.xmark_circle_fill, size: 14, color: hover ? p.text : p.secondary),
+                  ),
+                )
+              else
+                const SizedBox(width: 12),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Small switch, sized for a sidebar row.
+class MiniSwitch extends StatelessWidget {
+  const MiniSwitch({super.key, required this.value, required this.label, required this.onChanged});
+
+  final bool value;
+  final String label;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Pressable(
+      onTap: onChanged,
+      label: label,
+      toggled: value,
+      builder: (_, _, pressed) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+        child: AnimatedContainer(
+          duration: Motion.quick,
+          width: 28,
+          height: 17,
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: value ? p.accent : p.fillStrong,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: value ? Colors.transparent : p.line, width: 0.5, strokeAlign: BorderSide.strokeAlignOutside),
+          ),
+          child: AnimatedAlign(
+            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+            duration: Motion.move,
+            curve: Motion.spring,
+            child: AnimatedContainer(
+              duration: Motion.quick,
+              width: pressed ? 15 : 13,
+              height: 13,
+              decoration: BoxDecoration(
+                color: value ? p.onAccent : Colors.white,
+                borderRadius: BorderRadius.circular(7),
+                boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 2, offset: Offset(0, 1))],
               ),
             ),
           ),
-      ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The one filled button style, for the main action on a screen.
+class MainButton extends StatelessWidget {
+  const MainButton({super.key, required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Pressable(
+      onTap: onTap,
+      label: label,
+      radius: 18,
+      builder: (_, hover, pressed) => AnimatedScale(
+        scale: pressed ? 0.96 : 1,
+        duration: Motion.move,
+        curve: Motion.spring,
+        child: AnimatedContainer(
+          duration: Motion.quick,
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(
+            color: hover ? Color.lerp(p.accent, p.background, 0.14) : p.accent,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Center(
+            widthFactor: 1,
+            child: Text(label, style: Type.body.copyWith(fontWeight: FontWeight.w600, color: p.onAccent)),
+          ),
+        ),
+      ),
     );
   }
 }

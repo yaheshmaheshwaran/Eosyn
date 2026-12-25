@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -5,127 +6,231 @@ import 'logo_avatar.dart';
 import 'parts.dart';
 import 'theme.dart';
 
-/// One story: logo, category tags, headline, source line, summary paragraph and the open button.
-class StoryRow extends StatefulWidget {
-  const StoryRow({super.key, required this.item, required this.showCategories});
+String _spoken(NewsItem i) =>
+    '${i.title}. ${i.source}${i.isPrimary ? ', official' : ''}, ${timeAgo(i.published)}${i.isPodcast ? '. Video' : ''}';
+
+/// Compact story: source and time, headline, one line of summary. Opens the article.
+class StoryRow extends StatelessWidget {
+  const StoryRow({super.key, required this.item});
+
+  /// Rows are inset by this much so their hover shape can extend past the text.
+  static const inset = 12.0;
 
   final NewsItem item;
-  final Set<String> showCategories;
-
-  @override
-  State<StoryRow> createState() => _StoryRowState();
-}
-
-class _StoryRowState extends State<StoryRow> {
-  bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    final item = widget.item;
-    final tags = item.categories.where(widget.showCategories.contains).take(3).toList();
-    final firstColor = CategoryStyle.of(item.categories.isEmpty ? '' : item.categories.first).color(context);
-    final isNew = DateTime.now().toUtc().difference(item.published).inHours < 6;
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => openLink(item.url),
-        child: Semantics(
-          link: true,
-          label: item.title,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            padding: const EdgeInsets.fromLTRB(16, 16, 14, 16),
-            decoration: BoxDecoration(
-              color: _hover ? p.hover : Colors.transparent,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              LogoAvatar(url: item.logo, name: item.logoName, color: firstColor, size: 40),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  if (tags.isNotEmpty || isNew)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 3),
-                      child: Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                        for (final t in tags)
-                          Text(shortCategoryNames[t] ?? t,
-                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: CategoryStyle.of(t).color(context))),
-                        if (isNew)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                            decoration: BoxDecoration(color: p.accent.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(5)),
-                            child: Text('New', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: p.accent)),
-                          ),
-                      ]),
-                    ),
-                  Text(item.title,
-                      style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, height: 1.3, color: p.text, letterSpacing: -0.15)),
-                  const SizedBox(height: 3),
-                  _MetaLine(item: item),
-                  if (item.summary.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(item.summary,
-                        maxLines: 6,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13.5, height: 1.55, color: p.text.withValues(alpha: 0.80))),
-                  ],
-                ]),
-              ),
-              const SizedBox(width: 14),
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: AnimatedOpacity(
-                  opacity: _hover ? 1 : 0.55,
-                  duration: const Duration(milliseconds: 140),
-                  child: OrbButton(onTap: () => openLink(item.url), tooltip: item.isPodcast ? 'Watch episode' : 'Read story', size: 34),
-                ),
-              ),
-            ]),
-          ),
+    return Pressable(
+      link: true,
+      label: _spoken(item),
+      onTap: () => openLink(item.url),
+      radius: Corner.row,
+      builder: (_, hover, pressed) => AnimatedContainer(
+        duration: Motion.quick,
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(inset, 11, inset, 12),
+        decoration: BoxDecoration(
+          color: pressed ? p.fillStrong : (hover ? p.fill : p.fill.withValues(alpha: 0)),
+          borderRadius: BorderRadius.circular(Corner.row),
         ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          MetaLine(item: item, logo: true),
+          const SizedBox(height: 6),
+          Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Type.headline.copyWith(color: p.text)),
+          if (item.summary.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(item.summary, maxLines: 1, overflow: TextOverflow.ellipsis, style: Type.body.copyWith(color: p.secondary)),
+          ],
+        ]),
       ),
     );
   }
 }
 
-class _MetaLine extends StatelessWidget {
-  const _MetaLine({required this.item});
+/// The front page's main story.
+class LeadStory extends StatelessWidget {
+  const LeadStory({super.key, required this.item, required this.titleSize, this.focusNode});
+
+  final NewsItem item;
+  final double titleSize;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final image = item.image ?? '';
+    return Pressable(
+      link: true,
+      label: _spoken(item),
+      onTap: () => openLink(item.url),
+      focusNode: focusNode,
+      radius: Corner.photo,
+      builder: (_, hover, pressed) => AnimatedOpacity(
+        duration: Motion.quick,
+        opacity: pressed ? 0.7 : 1,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (image.isNotEmpty) ...[
+            StoryPhoto(url: image, zoom: hover, video: item.isPodcast, pixels: 1600),
+            const SizedBox(height: 16),
+          ],
+          MetaLine(item: item, logo: image.isEmpty),
+          const SizedBox(height: 8),
+          Text(item.title,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: titleSize,
+                  height: 1.14,
+                  letterSpacing: -titleSize * 0.02,
+                  fontWeight: FontWeight.w700,
+                  color: p.text)),
+          if (item.summary.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(item.summary, maxLines: 5, overflow: TextOverflow.ellipsis, style: Type.lead.copyWith(color: p.secondary)),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// Picture card for podcasts.
+class StoryCard extends StatelessWidget {
+  const StoryCard({super.key, required this.item});
 
   final NewsItem item;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    final style = TextStyle(fontSize: 12, color: p.secondary);
+    return Pressable(
+      link: true,
+      label: _spoken(item),
+      onTap: () => openLink(item.url),
+      radius: Corner.row,
+      builder: (_, hover, pressed) => AnimatedOpacity(
+        duration: Motion.quick,
+        opacity: pressed ? 0.7 : 1,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          StoryPhoto(url: item.image ?? '', zoom: hover, video: item.isPodcast, radius: Corner.row, pixels: 640),
+          const SizedBox(height: 10),
+          MetaLine(item: item),
+          const SizedBox(height: 4),
+          Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Type.headline.copyWith(color: p.text)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 16:9 photo that eases in as it loads and drifts closer on hover.
+class StoryPhoto extends StatelessWidget {
+  const StoryPhoto({
+    super.key,
+    required this.url,
+    required this.zoom,
+    required this.pixels,
+    this.video = false,
+    this.radius = Corner.photo,
+  });
+
+  final String url;
+  final bool zoom;
+  final int pixels; // decode width, so large originals don't fill memory
+  final bool video;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final missing = Center(child: Icon(CupertinoIcons.photo, size: 24, color: p.tertiary));
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: p.raised, borderRadius: BorderRadius.circular(radius)),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: p.glassEdge, width: 0.5),
+        ),
+        child: Stack(fit: StackFit.expand, children: [
+          if (url.isEmpty)
+            missing
+          else
+            AnimatedScale(
+              scale: zoom && !Motion.reduced ? 1.025 : 1,
+              duration: Motion.reduced ? Duration.zero : const Duration(milliseconds: 700),
+              curve: Motion.ease,
+              child: Image.network(
+                url,
+                fit: BoxFit.cover,
+                cacheWidth: pixels,
+                filterQuality: FilterQuality.medium,
+                gaplessPlayback: true,
+                frameBuilder: (_, child, frame, sync) => sync
+                    ? child
+                    : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: Motion.page, curve: Motion.ease, child: child),
+                errorBuilder: (_, _, _) => missing,
+              ),
+            ),
+          if (video)
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+                decoration: BoxDecoration(color: const Color(0xA6000000), borderRadius: BorderRadius.circular(12)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(CupertinoIcons.play_fill, size: 10, color: Colors.white),
+                  const SizedBox(width: 5),
+                  Text('Video', style: Type.caption.copyWith(fontWeight: FontWeight.w600, color: Colors.white)),
+                ]),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Source, official seal, other coverage and age, on one line.
+class MetaLine extends StatelessWidget {
+  const MetaLine({super.key, required this.item, this.logo = false});
+
+  final NewsItem item;
+  final bool logo; // with the logo, the time sits at the far edge
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final style = Type.caption.copyWith(color: p.secondary);
     final more = item.alsoCoveredBy.length;
-    return Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
-      Text(item.source, style: style.copyWith(fontWeight: FontWeight.w600)),
-      Text('·', style: style),
-      Text(timeAgo(item.published), style: style),
+    final source = [
+      if (logo) ...[LogoAvatar(item: item), const SizedBox(width: 6)],
+      Flexible(
+        child: Text(item.source,
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: style.copyWith(fontWeight: FontWeight.w600)),
+      ),
       if (item.isPrimary) ...[
-        Text('·', style: style),
+        const SizedBox(width: 4),
         Tooltip(
-          message: 'Published by the company itself',
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.verified_rounded, size: 13, color: p.accent),
-            const SizedBox(width: 3),
-            Text('Official', style: style.copyWith(color: p.accent, fontWeight: FontWeight.w600)),
-          ]),
+          message: 'Official: published by the company itself',
+          child: Icon(CupertinoIcons.checkmark_seal, size: 13, color: p.text),
         ),
       ],
       if (more > 0) ...[
-        Text('·', style: style),
+        const SizedBox(width: 6),
         Tooltip(
           message: 'Also covered by ${item.alsoCoveredBy.map((c) => c.source).join(', ')}',
           child: Text('+$more ${more == 1 ? 'source' : 'sources'}', style: style),
         ),
       ],
+    ];
+    return Row(children: [
+      if (logo) Expanded(child: Row(children: source)) else ...source,
+      const SizedBox(width: 6),
+      Text(timeAgo(item.published), style: style),
     ]);
   }
 }

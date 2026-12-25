@@ -1,262 +1,175 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../models.dart';
+import 'front_page.dart';
+import 'page_states.dart';
 import 'parts.dart';
 import 'sidebar.dart';
-import 'story_row.dart';
 import 'theme.dart';
 
-/// Main window: sidebar on the left; header, summary cards and stories on the right.
-class HomePage extends StatelessWidget {
+/// Main window: glass sidebar, and the front page under a floating toolbar.
+class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.state});
 
   final AppState state;
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Sidebar(state: state),
-        Expanded(child: _Content(state: state)),
-      ]),
-    );
-  }
+  State<HomePage> createState() => _HomePageState();
 }
 
-class _Content extends StatelessWidget {
-  const _Content({required this.state});
+class _HomePageState extends State<HomePage> {
+  late final _search = TextEditingController(text: widget.state.query);
+  final _searchFocus = FocusNode();
 
-  final AppState state;
+  @override
+  void dispose() {
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    widget.state.setQuery('');
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
+    final state = widget.state;
     final items = state.visibleItems;
+    final Widget page;
+    final String kind;
+    if (items.isNotEmpty) {
+      kind = 'news';
+      page = FrontPage(items: items, onlyPodcasts: state.selected == 'podcasts');
+    } else if (state.feed == null && (state.loading || state.error == null)) {
+      kind = 'loading';
+      page = const LoadingPage();
+    } else {
+      kind = 'empty';
+      page = EmptyPage(state: state, onClearSearch: _clearSearch);
+    }
+
+    final mac = Theme.of(context).platform == TargetPlatform.macOS;
+    SingleActivator command(LogicalKeyboardKey key) => SingleActivator(key, meta: mac, control: !mac);
+
+    return CallbackShortcuts(
+      bindings: {
+        command(LogicalKeyboardKey.keyF): _searchFocus.requestFocus,
+        command(LogicalKeyboardKey.keyR): state.refresh,
+      },
+      child: Scaffold(
+        body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Sidebar(state: state),
+          Expanded(
+            child: ColoredBox(
+              color: p.background,
+              child: Stack(children: [
+                Positioned.fill(
+                  child: AnimatedSwitcher(
+                    duration: Motion.page,
+                    switchInCurve: Motion.ease,
+                    switchOutCurve: Curves.easeIn,
+                    layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                          position: Tween(begin: const Offset(0, 0.012), end: Offset.zero).animate(animation), child: child),
+                    ),
+                    // A new key means a new view: it fades in and starts at the top.
+                    child: KeyedSubtree(key: ValueKey((kind, state.selected, state.todayOnly)), child: page),
+                  ),
+                ),
+                _Toolbar(state: state, count: items.length, search: _search, searchFocus: _searchFocus),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Toolbar extends StatelessWidget {
+  const _Toolbar({required this.state, required this.count, required this.search, required this.searchFocus});
+
+  final AppState state;
+  final int count;
+  final TextEditingController search;
+  final FocusNode searchFocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
     final sel = state.selected;
     final title = sel == null
         ? 'Today in AI'
         : state.categories.firstWhere((c) => c.id == sel, orElse: () => NewsCategory(id: sel, name: sel)).name;
-    final showCategories = sel == null ? state.enabled : {sel};
-    final showCards = sel == null && state.query.trim().isEmpty && state.feed != null;
+    final stories = '$count ${count == 1 ? 'story' : 'stories'}';
+    final today = state.countWithin(const Duration(hours: 24), category: sel);
+    final subtitle = state.feed == null
+        ? (state.error == null || state.loading ? 'Loading…' : 'Not updated yet')
+        : (state.query.trim().isNotEmpty || state.todayOnly ? stories : '$stories, $today new today');
 
-    return CustomScrollView(slivers: [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(36, 46, 36, 0), // top: transparent title bar
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(todayLabel(), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: p.secondary)),
-                  const SizedBox(height: 2),
-                  Row(children: [
-                    if (sel != null) ...[
-                      Icon(CategoryStyle.of(sel).icon, size: 26, color: CategoryStyle.of(sel).color(context)),
-                      const SizedBox(width: 8),
-                    ],
-                    Flexible(
-                      child: Text(title,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.9, color: p.text)),
-                    ),
-                  ]),
-                ]),
-              ),
-              _SearchField(state: state),
-            ]),
-            if (showCards) ...[
-              const SizedBox(height: 24),
-              _StatRow(state: state),
-            ],
-            const SizedBox(height: 28),
-            Row(children: [
-              Text(sel == null ? 'Top stories' : '${items.length} ${items.length == 1 ? 'story' : 'stories'}',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, letterSpacing: -0.4, color: p.text)),
-              const Spacer(),
-              Segmented(
-                labels: const ['All', 'Today'],
-                index: state.todayOnly ? 1 : 0,
-                onChanged: (i) => state.setTodayOnly(i == 1),
-              ),
-            ]),
-            const SizedBox(height: 12),
-          ]),
-        ),
-      ),
-      if (items.isEmpty)
-        SliverFillRemaining(hasScrollBody: false, child: _Empty(state: state))
-      else
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(28, 0, 28, 32),
-          sliver: SliverToBoxAdapter(
-            child: Container(
-              padding: const EdgeInsets.all(8),
+    return SizedBox(
+      height: toolbarHeight + 14,
+      child: Stack(children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                color: p.card,
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: p.hairline, width: 0.5),
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withValues(alpha: p.isDark ? 0.25 : 0.04), blurRadius: 20, offset: const Offset(0, 8)),
-                ],
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.76, 1],
+                  colors: [p.background, p.background.withValues(alpha: 0)],
+                ),
               ),
-              child: Column(children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  if (i > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 70, right: 16),
-                      child: Divider(height: 1, thickness: 0.5, color: p.hairline),
-                    ),
-                  StoryRow(item: items[i], showCategories: showCategories),
-                ],
+            ),
+          ),
+        ),
+        // Starts below the title bar strip, which belongs to window dragging.
+        LayoutBuilder(
+          builder: (context, box) => Padding(
+            padding: EdgeInsets.fromLTRB(pageGutter(box.maxWidth), 32, pageGutter(box.maxWidth), 0),
+            child: SizedBox(
+              height: 36,
+              child: Row(children: [
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Type.title.copyWith(color: p.text, height: 1.2)),
+                      Text(subtitle,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: Type.caption.copyWith(color: p.secondary, height: 1.2)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Segmented(
+                  labels: const ['All', 'Today'],
+                  index: state.todayOnly ? 1 : 0,
+                  onChanged: (i) => state.setTodayOnly(i == 1),
+                ),
+                const SizedBox(width: 10),
+                SearchBox(controller: search, focusNode: searchFocus, onChanged: state.setQuery, wide: box.maxWidth >= twoColumnWidth),
+                const SizedBox(width: 10),
+                GlassButton(
+                  icon: CupertinoIcons.arrow_clockwise,
+                  label: 'Refresh',
+                  spinning: state.loading,
+                  onTap: state.refresh,
+                ),
               ]),
             ),
           ),
         ),
-    ]);
-  }
-}
-
-class _StatRow extends StatelessWidget {
-  const _StatRow({required this.state});
-
-  final AppState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    const day = Duration(hours: 24);
-    const week = Duration(days: 7);
-    final today = state.countWithin(day);
-    final last6h = state.countWithin(const Duration(hours: 6));
-    final models = state.countWithin(week, category: 'models');
-    final modelsToday = state.countWithin(day, category: 'models');
-    final deals = state.countWithin(week, category: 'startups');
-    final dealsToday = state.countWithin(day, category: 'startups');
-    return Row(children: [
-      Expanded(
-        child: StatCard(
-          title: 'Stories today',
-          value: today,
-          delta: '+$last6h',
-          featured: true,
-          onOpen: () => state.setTodayOnly(true),
-          chart: Sparkline(values: state.histogram(span: day, bins: 12), color: Colors.white, width: 110),
-        ),
-      ),
-      const SizedBox(width: 16),
-      Expanded(
-        child: StatCard(
-          title: 'New models',
-          value: models,
-          delta: '+$modelsToday',
-          onOpen: () => state.select('models'),
-          chart: TickBars(values: state.histogram(span: week, bins: 7, category: 'models'), color: p.text, width: 110),
-        ),
-      ),
-      const SizedBox(width: 16),
-      Expanded(
-        child: StatCard(
-          title: 'Startups & business',
-          value: deals,
-          delta: '+$dealsToday',
-          onOpen: () => state.select('startups'),
-          chart: Sparkline(values: state.histogram(span: week, bins: 7, category: 'startups'), color: p.text, width: 110),
-        ),
-      ),
-    ]);
-  }
-}
-
-class _SearchField extends StatelessWidget {
-  const _SearchField({required this.state});
-
-  final AppState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return SizedBox(
-      width: 260,
-      height: 34,
-      child: TextField(
-        onChanged: state.setQuery,
-        style: TextStyle(fontSize: 13.5, color: p.text),
-        cursorHeight: 15,
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: 'Search news, companies, people',
-          hintStyle: TextStyle(fontSize: 13, color: p.tertiary),
-          prefixIcon: Icon(Icons.search_rounded, size: 17, color: p.secondary),
-          prefixIconConstraints: const BoxConstraints(minWidth: 34),
-          filled: true,
-          fillColor: p.card,
-          contentPadding: const EdgeInsets.symmetric(vertical: 9),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: p.hairline)),
-          focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(11), borderSide: BorderSide(color: p.accent.withValues(alpha: 0.7), width: 1.2)),
-        ),
-      ),
-    );
-  }
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty({required this.state});
-
-  final AppState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    final IconData icon;
-    final String title;
-    final String body;
-    if (state.feed == null && state.loading) {
-      icon = Icons.downloading_rounded;
-      title = 'Loading the latest AI news…';
-      body = '';
-    } else if (state.feed == null) {
-      icon = Icons.cloud_off_rounded;
-      title = 'No news yet';
-      body = state.error ?? 'Check your internet connection.';
-    } else if (state.query.trim().isNotEmpty) {
-      icon = Icons.search_off_rounded;
-      title = 'No results for "${state.query.trim()}"';
-      body = 'Try a different word, or clear the search.';
-    } else if (state.selected == null && state.enabled.isEmpty) {
-      icon = Icons.toggle_off_outlined;
-      title = 'All categories are switched off';
-      body = 'Switch one on in the sidebar.';
-    } else if (state.todayOnly) {
-      icon = Icons.schedule_rounded;
-      title = 'Nothing new in the last 24 hours';
-      body = 'Choose All to see the past few days.';
-    } else {
-      icon = Icons.inbox_rounded;
-      title = 'Nothing here right now';
-      body = 'New stories arrive every few hours.';
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 60),
-      child: Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 40, color: p.tertiary),
-          const SizedBox(height: 12),
-          Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: p.text)),
-          if (body.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            SizedBox(
-              width: 340,
-              child: Text(body, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: p.secondary, height: 1.4)),
-            ),
-          ],
-          if (state.feed == null && !state.loading) ...[
-            const SizedBox(height: 14),
-            OutlinedButton(onPressed: state.refresh, child: const Text('Try again')),
-          ],
-        ]),
-      ),
+      ]),
     );
   }
 }

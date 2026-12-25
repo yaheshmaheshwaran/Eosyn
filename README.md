@@ -43,7 +43,7 @@ cd site && python3 -m http.server 8000
 Then open http://localhost:8000. Press Ctrl+C in Terminal to stop the server.
 
 To test summaries locally too, run `export GEMINI_API_KEY=your-key` before `build_news.py`.
-Never put the key in a file inside this folder.
+Never put the key in a file inside this folder.q
 
 ## 2. Get a free Gemini API key
 

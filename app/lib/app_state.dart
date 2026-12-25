@@ -118,7 +118,9 @@ class AppState extends ChangeNotifier {
     try {
       feed = await _repo.fetch();
     } catch (e) {
-      error = e is NewsException ? e.message : 'Could not reach the news server. Showing saved news.';
+      error = e is NewsException
+          ? e.message
+          : 'Could not reach the news server. ${feed == null ? 'Check your internet connection.' : 'Showing saved news.'}';
       debugPrint('refresh failed: $e');
     } finally {
       loading = false;

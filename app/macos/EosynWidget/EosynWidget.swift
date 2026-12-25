@@ -62,15 +62,8 @@ enum NewsCategory: String, CaseIterable {
         }
     }
 
-    var color: Color {
-        switch self {
-        case .updates: return .dynamic(0x4F7A8C, 0x86AEC0)
-        case .leaders: return .dynamic(0xA8761C, 0xDDAA4D)
-        case .models: return .dynamic(0x627E4C, 0x9AB781)
-        case .startups: return .dynamic(0xB95A3D, 0xE08A5E)
-        case .podcasts: return .dynamic(0x7C5E8C, 0xB096C0)
-        }
-    }
+    /// Graphite: categories are told apart by symbol and label, not by colour.
+    var color: Color { Eos.accent }
 }
 
 func parseISODate(_ s: String) -> Date? {
@@ -218,11 +211,10 @@ extension Color {
 }
 
 enum Eos {
-    static let text = Color.dynamic(0x3A2A1E, 0xF6EBDD)
-    static let secondary = Color.dynamic(0x6B5646, 0xC4B09C)
-    static let accent = Color.dynamic(0xB95A3D, 0xE08A5E)
-    static let glassTint = Color.dynamic(0xFBF5EC, 0x1D1612)
-    static let line = Color.dynamic(0xE3D5C2, 0x3A2D25)
+    static let text = Color.dynamic(0x1D1D1F, 0xF4F4F6)
+    static let secondary = Color.dynamic(0x55555B, 0xB8B8BF)
+    static let accent = Color.dynamic(0x1D1D1F, 0xF4F4F6)
+    static let onAccent = Color.dynamic(0xFFFFFF, 0x1D1D1F)
 }
 
 // MARK: - Timeline
@@ -325,18 +317,32 @@ struct Wave: Shape {
 /// The five category buttons. Clicking one switches it on or off right on the widget.
 struct ToggleBar: View {
     let enabled: Set<String>
-    let dotsOnly: Bool  // small widget: coloured dots instead of labelled chips
+    let dotsOnly: Bool  // small widget: round symbol buttons instead of labelled chips
 
     var body: some View {
-        HStack(spacing: dotsOnly ? 7 : 5) {
+        if dotsOnly {
+            buttons(symbolsOnly: true)
+        } else {
+            // Labels when they all fit in full, otherwise symbols: never cut-off words.
+            ViewThatFits(in: .horizontal) {
+                buttons(symbolsOnly: false).fixedSize()
+                buttons(symbolsOnly: true)
+            }
+        }
+    }
+
+    private func buttons(symbolsOnly: Bool) -> some View {
+        HStack(spacing: 5) {
             ForEach(NewsCategory.allCases, id: \.self) { cat in
                 let on = enabled.contains(cat.rawValue)
                 Button(intent: ToggleCategoryIntent(category: cat.rawValue)) {
-                    if dotsOnly {
-                        Circle()
-                            .fill(on ? cat.color : Color.clear)
-                            .overlay(Circle().strokeBorder(on ? Color.clear : Eos.secondary.opacity(0.7), lineWidth: 1.2))
-                            .frame(width: 15, height: 15)
+                    if symbolsOnly {
+                        Image(systemName: cat.symbol)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(on ? Eos.onAccent : Eos.secondary)
+                            .frame(width: 20, height: 20)
+                            .background(Circle().fill(on ? cat.color : Color.clear))
+                            .overlay(Circle().strokeBorder(on ? Color.clear : Eos.secondary.opacity(0.6), lineWidth: 0.8))
                     } else {
                         HStack(spacing: 3) {
                             Image(systemName: cat.symbol).font(.system(size: 8.5, weight: .bold))
@@ -351,26 +357,23 @@ struct ToggleBar: View {
                 }
                 .buttonStyle(.plain)
                 .help(on ? "Hide \(cat.label)" : "Show \(cat.label)")
+                .accessibilityLabel(cat.label)
+                .accessibilityValue(on ? "On" : "Off")
             }
-            if !dotsOnly { Spacer(minLength: 0) }
         }
     }
 }
 
-/// The round glass arrow from the design.
+/// The round "open" arrow.
 struct Orb: View {
     var size: CGFloat = 30
 
     var body: some View {
         ZStack {
-            Circle().fill(
-                RadialGradient(colors: [Color.white.opacity(0.85), Color.white.opacity(0.25)],
-                               center: UnitPoint(x: 0.32, y: 0.28), startRadius: 0, endRadius: size * 0.75))
-            Circle().strokeBorder(Color.white.opacity(0.8), lineWidth: 0.8)
+            Circle().fill(Eos.text.opacity(0.09))
             Image(systemName: "arrow.up.right").font(.system(size: size * 0.36, weight: .semibold)).foregroundStyle(Eos.text)
         }
         .frame(width: size, height: size)
-        .shadow(color: .black.opacity(0.12), radius: 3, y: 1.5)
     }
 }
 
@@ -417,6 +420,7 @@ struct StoryRow: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Eos.text)
                     .lineLimit(2)
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 4) {
                     Text("\(item.source) · \(shortAgo(item.publishedDate))").lineLimit(1)
@@ -429,6 +433,7 @@ struct StoryRow: View {
                         .font(.system(size: 11))
                         .foregroundStyle(Eos.secondary)
                         .lineLimit(3)
+                        .multilineTextAlignment(.leading)
                         .padding(.top, 2)
                 }
             }
@@ -585,26 +590,17 @@ struct EosynWidgetView: View {
     }
 }
 
-/// Soft frosted glass with a warm tint: the desktop shows through, text stays readable.
-struct GlassBackground: View {
-    var body: some View {
-        ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            Eos.glassTint.opacity(0.58)
-            LinearGradient(colors: [Color.white.opacity(0.10), Color.clear], startPoint: .top, endPoint: .center)
-        }
-    }
-}
-
 // MARK: - Widget
 
 struct EosynWidget: Widget {
-    let kind = "EosynWidget"
+    let kind = "EosynNewsWidget"  // renamed so macOS treats the redesigned widget as new (no old cached copies)
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: Provider()) { entry in
+            // A fully clear background: macOS requires one, and leaving it clear lets the
+            // system's frosted glass plate show through, so the wallpaper stays visible.
             EosynWidgetView(entry: entry)
-                .containerBackground(for: .widget) { GlassBackground() }
+                .containerBackground(for: .widget) { Color.clear }
         }
         .configurationDisplayName("Eosyn AI News")
         .description("Daily AI news from trusted sources. Click the category buttons to switch them on or off.")

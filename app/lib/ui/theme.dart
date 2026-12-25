@@ -1,88 +1,196 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Golden Hour palette. Light follows the approved design; dark is its warm night version.
-/// The app follows the Mac's light/dark setting.
+import 'accessibility.dart';
+
+/// Graphite palette. Every colour is a role, and the only accent is ink itself, so
+/// photographs and headlines carry the colour. Follows the Mac's light/dark setting.
 @immutable
 class Palette extends ThemeExtension<Palette> {
   const Palette({
-    required this.window,
+    required this.background,
     required this.sidebar,
-    required this.card,
-    required this.hover,
-    required this.selected,
-    required this.hairline,
+    required this.raised,
+    required this.glass,
+    required this.glassEdge,
     required this.text,
     required this.secondary,
     required this.tertiary,
+    required this.line,
+    required this.fill,
+    required this.fillStrong,
     required this.accent,
-    required this.accent2,
-    required this.field,
+    required this.onAccent,
+    required this.success,
+    required this.warning,
     required this.isDark,
   });
 
-  final Color window; // main background (cream)
-  final Color sidebar;
-  final Color card; // story list and stat cards
-  final Color hover;
-  final Color selected;
-  final Color hairline;
-  final Color text; // cocoa
+  final Color background; // reading surface, always solid
+  final Color sidebar; // used where the system has no glass (Windows)
+  final Color raised; // placeholders behind images
+  final Color glass; // tint of the floating toolbar controls
+  final Color glassEdge; // lit edge of the glass
+  final Color text;
   final Color secondary;
-  final Color tertiary;
-  final Color accent; // terracotta
-  final Color accent2; // apricot
-  final Color field;
+  final Color tertiary; // icons only, never body text
+  final Color line;
+  final Color fill; // hover
+  final Color fillStrong; // pressed and selected
+  final Color accent; // switches, main buttons, focus ring
+  final Color onAccent;
+  final Color success;
+  final Color warning;
   final bool isDark;
 
   static const light = Palette(
-    window: Color(0xFFFBF5EC),
-    sidebar: Color(0xFFF3E8D6),
-    card: Color(0xFFFFFFFF),
-    hover: Color(0xFFFAF2E6),
-    selected: Color(0xFFEADCC6),
-    hairline: Color(0xFFEADFCF),
-    text: Color(0xFF3A2A1E),
-    secondary: Color(0xFF75604F),
-    tertiary: Color(0xFFA08A77),
-    accent: Color(0xFFB95A3D),
-    accent2: Color(0xFFE0A45E),
-    field: Color(0xFFF1E6D5),
+    background: Color(0xFFFFFFFF),
+    sidebar: Color(0xFFF2F2F4),
+    raised: Color(0xFFF2F2F4),
+    glass: Color(0xB8FFFFFF),
+    glassEdge: Color(0x1F000000),
+    text: Color(0xFF1D1D1F),
+    secondary: Color(0xFF5F5F65),
+    tertiary: Color(0xFF85858B),
+    line: Color(0x17000000),
+    fill: Color(0x0D000000),
+    fillStrong: Color(0x1A000000),
+    accent: Color(0xFF1D1D1F),
+    onAccent: Color(0xFFFFFFFF),
+    success: Color(0xFF23723C),
+    warning: Color(0xFF8F5A00),
     isDark: false,
   );
 
   static const dark = Palette(
-    window: Color(0xFF1D1612),
-    sidebar: Color(0xFF241B16),
-    card: Color(0xFF2A201A),
-    hover: Color(0xFF31261F),
-    selected: Color(0xFF3B2D24),
-    hairline: Color(0xFF3A2D25),
-    text: Color(0xFFF6EBDD),
-    secondary: Color(0xFFBDA894),
-    tertiary: Color(0xFF8C7766),
-    accent: Color(0xFFE08A5E),
-    accent2: Color(0xFFE9B36F),
-    field: Color(0xFF2E231C),
+    background: Color(0xFF1D1D1F),
+    sidebar: Color(0xFF29292B),
+    raised: Color(0xFF29292B),
+    glass: Color(0x8048484C),
+    glassEdge: Color(0x2EFFFFFF),
+    text: Color(0xFFF4F4F6),
+    secondary: Color(0xFFB0B0B7),
+    tertiary: Color(0xFF85858C),
+    line: Color(0x1CFFFFFF),
+    fill: Color(0x14FFFFFF),
+    fillStrong: Color(0x29FFFFFF),
+    accent: Color(0xFFF4F4F6),
+    onAccent: Color(0xFF1D1D1F),
+    success: Color(0xFF6FCF8A),
+    warning: Color(0xFFF2B84B),
     isDark: true,
   );
 
   static Palette of(BuildContext context) => Theme.of(context).extension<Palette>()!;
 
-  @override
-  Palette copyWith() => this;
+  /// For the Mac's Increase Contrast setting.
+  Palette get highContrast => copyWith(
+        secondary: Color.lerp(secondary, text, 0.6),
+        tertiary: secondary,
+        line: text.withValues(alpha: 0.45),
+        glassEdge: text.withValues(alpha: 0.6),
+      );
 
   @override
-  Palette lerp(ThemeExtension<Palette>? other, double t) => t < 0.5 ? this : (other as Palette? ?? this);
+  Palette copyWith({Color? secondary, Color? tertiary, Color? line, Color? glassEdge}) => Palette(
+        background: background,
+        sidebar: sidebar,
+        raised: raised,
+        glass: glass,
+        glassEdge: glassEdge ?? this.glassEdge,
+        text: text,
+        secondary: secondary ?? this.secondary,
+        tertiary: tertiary ?? this.tertiary,
+        line: line ?? this.line,
+        fill: fill,
+        fillStrong: fillStrong,
+        accent: accent,
+        onAccent: onAccent,
+        success: success,
+        warning: warning,
+        isDark: isDark,
+      );
+
+  @override
+  Palette lerp(ThemeExtension<Palette>? other, double t) {
+    if (other is! Palette) return this;
+    Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+    return Palette(
+      background: mix(background, other.background),
+      sidebar: mix(sidebar, other.sidebar),
+      raised: mix(raised, other.raised),
+      glass: mix(glass, other.glass),
+      glassEdge: mix(glassEdge, other.glassEdge),
+      text: mix(text, other.text),
+      secondary: mix(secondary, other.secondary),
+      tertiary: mix(tertiary, other.tertiary),
+      line: mix(line, other.line),
+      fill: mix(fill, other.fill),
+      fillStrong: mix(fillStrong, other.fillStrong),
+      accent: mix(accent, other.accent),
+      onAccent: mix(onAccent, other.onAccent),
+      success: mix(success, other.success),
+      warning: mix(warning, other.warning),
+      isDark: t < 0.5 ? isDark : other.isDark,
+    );
+  }
 }
 
-ThemeData buildTheme(Brightness brightness) {
-  final p = brightness == Brightness.light ? Palette.light : Palette.dark;
+/// Corner radii: photos, then rows and thumbnails, then small controls inside them.
+abstract final class Corner {
+  static const photo = 16.0;
+  static const row = 12.0;
+  static const item = 10.0;
+}
+
+/// Text sizes and weights. The system font (SF Pro on the Mac) supplies the optical sizes.
+abstract final class Type {
+  static const section = TextStyle(fontSize: 19, fontWeight: FontWeight.w700, letterSpacing: -0.35, height: 1.25);
+  static const title = TextStyle(fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: -0.2, height: 1.25);
+  static const lead = TextStyle(fontSize: 15, letterSpacing: -0.15, height: 1.5);
+  static const headline = TextStyle(fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: -0.08, height: 1.32);
+  static const body = TextStyle(fontSize: 13, letterSpacing: -0.08, height: 1.4);
+  static const caption = TextStyle(fontSize: 12, letterSpacing: 0, height: 1.35);
+}
+
+/// One set of timings for the whole app. Everything is instant with Reduce Motion on.
+abstract final class Motion {
+  static const Curve ease = Cubic(0.3, 0.7, 0.2, 1);
+  static const Curve spring = _SpringCurve();
+
+  static bool get reduced => displaySettings.value.reduceMotion;
+  static Duration _ms(int ms) => reduced ? Duration.zero : Duration(milliseconds: ms);
+
+  static Duration get quick => _ms(150); // hover and press
+  static Duration get move => _ms(420); // things that travel, with [spring]
+  static Duration get page => _ms(280); // switching views
+}
+
+/// A gentle spring, like the system's: a small overshoot, then it settles.
+class _SpringCurve extends Curve {
+  const _SpringCurve();
+
+  static final _sim = SpringSimulation(
+      SpringDescription.withDurationAndBounce(duration: const Duration(milliseconds: 550), bounce: 0.2), 0, 1, 0);
+
+  @override
+  double transformInternal(double t) => _sim.x(t) + t * (1 - _sim.x(1));
+}
+
+/// The Mac window puts system glass behind the sidebar, so the app must not paint over it.
+bool get hasNativeGlass => defaultTargetPlatform == TargetPlatform.macOS;
+
+ThemeData buildTheme(Brightness brightness, {bool increaseContrast = false}) {
+  final base0 = brightness == Brightness.light ? Palette.light : Palette.dark;
+  final p = increaseContrast ? base0.highContrast : base0;
   final base = ThemeData(
     brightness: brightness,
     useMaterial3: true,
-    colorScheme: ColorScheme.fromSeed(seedColor: p.accent, brightness: brightness, primary: p.accent),
-    scaffoldBackgroundColor: p.window,
+    colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF77777D), brightness: brightness, primary: p.accent),
+    scaffoldBackgroundColor: hasNativeGlass ? Colors.transparent : p.sidebar,
     splashFactory: NoSplash.splashFactory,
     hoverColor: Colors.transparent,
     highlightColor: Colors.transparent,
@@ -90,36 +198,23 @@ ThemeData buildTheme(Brightness brightness) {
   return base.copyWith(
     extensions: [p],
     textTheme: base.textTheme.apply(bodyColor: p.text, displayColor: p.text),
-    dividerColor: p.hairline,
-    textSelectionTheme: TextSelectionThemeData(cursorColor: p.accent, selectionColor: p.accent.withValues(alpha: 0.25)),
+    textSelectionTheme: TextSelectionThemeData(cursorColor: p.accent, selectionColor: p.accent.withValues(alpha: 0.22)),
     tooltipTheme: TooltipThemeData(
-      waitDuration: const Duration(milliseconds: 500),
+      waitDuration: const Duration(milliseconds: 600),
       decoration: BoxDecoration(color: p.text, borderRadius: BorderRadius.circular(6)),
-      textStyle: TextStyle(fontSize: 12, color: p.window),
+      textStyle: Type.caption.copyWith(color: p.background),
     ),
   );
 }
 
-/// Category colours, toned to the Golden Hour palette, and icons.
-class CategoryStyle {
-  const CategoryStyle(this.light, this.dark, this.icon);
-  final Color light;
-  final Color dark;
-  final IconData icon;
-
-  Color color(BuildContext context) => Palette.of(context).isDark ? dark : light;
-
-  static const _styles = {
-    'updates': CategoryStyle(Color(0xFF4F7A8C), Color(0xFF86AEC0), Icons.bolt_rounded),
-    'leaders': CategoryStyle(Color(0xFFA8761C), Color(0xFFDDAA4D), Icons.workspace_premium_rounded),
-    'models': CategoryStyle(Color(0xFF627E4C), Color(0xFF9AB781), Icons.memory_rounded),
-    'startups': CategoryStyle(Color(0xFFB95A3D), Color(0xFFE08A5E), Icons.trending_up_rounded),
-    'podcasts': CategoryStyle(Color(0xFF7C5E8C), Color(0xFFB096C0), Icons.mic_rounded),
-  };
-
-  static CategoryStyle of(String id) =>
-      _styles[id] ?? const CategoryStyle(Color(0xFF8E7B6B), Color(0xFFB8A595), Icons.article_rounded);
-}
+IconData categoryIcon(String id) => switch (id) {
+      'updates' => CupertinoIcons.bolt,
+      'leaders' => CupertinoIcons.person,
+      'models' => CupertinoIcons.cube,
+      'startups' => CupertinoIcons.rocket,
+      'podcasts' => CupertinoIcons.mic,
+      _ => CupertinoIcons.doc_text,
+    };
 
 String timeAgo(DateTime t) {
   final d = DateTime.now().toUtc().difference(t.toUtc());
@@ -129,17 +224,14 @@ String timeAgo(DateTime t) {
   return '${d.inDays}d ago';
 }
 
-String todayLabel([DateTime? now]) {
-  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-  const months = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
-  final d = now ?? DateTime.now();
-  return '${days[d.weekday - 1]}, ${d.day} ${months[d.month - 1]}';
-}
+/// Tests replace this to see which link was opened.
+@visibleForTesting
+Future<void> Function(Uri uri)? openLinkOverride;
 
 Future<void> openLink(String url) async {
   final uri = Uri.tryParse(url);
-  if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (uri == null) return;
+  final override = openLinkOverride;
+  if (override != null) return override(uri);
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
 }

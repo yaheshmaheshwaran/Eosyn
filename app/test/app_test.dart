@@ -4,7 +4,12 @@ import 'package:eosyn/app_state.dart';
 import 'package:eosyn/main.dart';
 import 'package:eosyn/models.dart';
 import 'package:eosyn/news_repository.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:eosyn/ui/front_page.dart';
+import 'package:eosyn/ui/parts.dart';
+import 'package:eosyn/ui/story_row.dart';
+import 'package:eosyn/ui/theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -135,16 +140,117 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('OpenAI ships a new reasoning model'), findsOneWidget);
     expect(find.text('All news'), findsWidgets);
-    expect(find.text('Official'), findsOneWidget);
+    expect(find.byTooltip('Official: published by the company itself'), findsOneWidget);
     // Switch Podcasts off from the sidebar: the podcast story leaves All news.
-    await tester.tap(find.byType(CupertinoSwitch).last);
+    await tester.tap(find.byType(MiniSwitch).last);
     await tester.pumpAndSettle();
     expect(find.text('Lex Fridman interviews a researcher'), findsNothing);
     // Click the Startups row: only startup stories.
     await tester.tap(find.text('Startups & Business'));
     await tester.pumpAndSettle();
+    // Short pages start at the top, just under the toolbar.
+    expect(tester.getTopLeft(find.byType(LeadStory)).dy, toolbarHeight + 8);
     expect(find.text('AI startup raises \$50M'), findsOneWidget);
     expect(find.text('OpenAI ships a new reasoning model'), findsNothing);
     state.dispose();
+  });
+
+  test('front page: lead has a photo, and every story appears once', () {
+    NewsItem story(int n, {bool photo = false, bool podcast = false}) => NewsItem.fromJson({
+          ...item('$n', 'Story $n', [podcast ? 'podcasts' : 'updates']),
+          'image': photo ? 'https://example.com/$n.jpg' : null,
+        });
+    final items = [
+      story(0, photo: true, podcast: true),
+      for (var n = 1; n < 9; n++) story(n, photo: n == 3),
+      story(9, podcast: true),
+    ];
+    final s = FrontPageStories(items);
+    expect(s.lead.id, '3');
+    expect(s.beside.map((i) => i.id), ['1', '2', '4', '5', '6']);
+    expect(s.podcasts.map((i) => i.id), ['0', '9']);
+    expect({s.lead, ...s.beside, ...s.podcasts, ...s.more}, items.toSet());
+    expect(FrontPageStories([story(1)]).lead.id, '1');
+  });
+
+  Future<AppState> pumpApp(WidgetTester tester, {Size size = const Size(1120, 760), int status = 200}) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = await makeState(status: status);
+    await tester.pumpWidget(EosynApp(state: state));
+    await tester.runAsync(() async {
+      await state.init();
+      await state.refresh();
+    });
+    await tester.pumpAndSettle();
+    return state;
+  }
+
+  testWidgets('clicking and Return open the article', (tester) async {
+    final opened = <String>[];
+    openLinkOverride = (uri) async => opened.add('$uri');
+    addTearDown(() => openLinkOverride = null);
+    final state = await pumpApp(tester);
+    await tester.tap(find.text('AI startup raises \$50M'));
+    expect(opened, ['https://example.com/b']);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // focuses the lead story
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(opened.last, 'https://example.com/a');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight); // on to the stories beside it
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(opened.last, isNot('https://example.com/a'));
+    state.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('search: shortcut, no results, clear', (tester) async {
+    final state = await pumpApp(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await tester.pumpAndSettle();
+    expect(find.text('No results for “zzz”'), findsOneWidget);
+    await tester.tap(find.text('Clear search'));
+    await tester.pumpAndSettle();
+    expect(state.query, '');
+    expect(find.text('OpenAI ships a new reasoning model'), findsOneWidget);
+    state.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('all categories off, then all on again', (tester) async {
+    final state = await pumpApp(tester);
+    for (final c in defaultCategories) {
+      state.toggle(c.id);
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Turn all on'));
+    await tester.pumpAndSettle();
+    expect(state.enabled, hasLength(5));
+    expect(find.text('OpenAI ships a new reasoning model'), findsOneWidget);
+    state.dispose();
+  });
+
+  testWidgets('first launch without a connection offers to try again', (tester) async {
+    final state = await pumpApp(tester, status: 500);
+    expect(find.text('Can’t load the news'), findsOneWidget);
+    expect(find.text('Try again'), findsWidgets);
+    expect(find.text('0'), findsNothing); // counts are unknown, not zero
+    state.dispose();
+  });
+
+  testWidgets('smallest and large windows fit without overflow', (tester) async {
+    for (final size in const [Size(820, 560), Size(1900, 1200)]) {
+      final state = await pumpApp(tester, size: size);
+      expect(tester.takeException(), isNull);
+      expect(tester.getTopLeft(find.text('Today in AI')).dx, tester.getTopLeft(find.byType(LeadStory)).dx);
+      expect(find.text('OpenAI ships a new reasoning model'), findsOneWidget);
+      state.dispose();
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }
