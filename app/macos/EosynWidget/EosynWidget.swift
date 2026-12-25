@@ -7,8 +7,10 @@
 
 import AppIntents
 import AppKit
+import CoreImage
 import CryptoKit
 import ImageIO
+import OSLog
 import SwiftUI
 import WidgetKit
 
@@ -291,48 +293,154 @@ enum PhotoStore {
     }
 }
 
+/// A blurred copy of the desktop picture, used as frosted glass.
+///
+/// In its normal style macOS draws a solid plate behind every widget, so a widget can't show the
+/// real desktop through itself. This imitates glass: it blurs the part of the wallpaper where
+/// widgets usually sit (the left side). The small copy stays inside the widget's own folder.
+struct Backdrop {
+    let image: Data
+    let rows: [ClosedRange<Double>]  // darkest to brightest in each strip, top to bottom: 0 is black, 1 is white
+
+    private static let context = CIContext()
+
+    /// Nil when the wallpaper is a video or the widget isn't allowed to read it.
+    static func current(gray: Bool, aspect: CGFloat) async -> Backdrop? {
+        let url = await MainActor.run { NSScreen.main.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) } }
+        guard let url else { return nil }
+        // Each desktop (Space) can have its own wallpaper, and macOS keeps widgets out of folders such as
+        // Downloads. A copy with the same name in Pictures is used when the original can't be read.
+        guard let picture = read(url) ?? read(pictures.appending(path: url.lastPathComponent)) else {
+            log.notice("Wallpaper can't be read; using a plain background")
+            return nil
+        }
+        return make(from: picture, gray: gray, aspect: aspect)
+    }
+
+    private static let log = Logger(subsystem: "io.github.yaheshmaheshwaran.eosyn", category: "widget")
+
+    /// The user's own Pictures folder (the usual functions give the widget's private folder instead).
+    private static var pictures: URL {
+        let home = getpwuid(getuid()).flatMap { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
+        return URL(filePath: home, directoryHint: .isDirectory).appending(path: "Pictures", directoryHint: .isDirectory)
+    }
+
+    private static func read(_ url: URL) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: 1200]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    static func make(from picture: CGImage, gray: Bool, aspect: CGFloat) -> Backdrop? {
+        var part = CGRect(x: 0, y: 0, width: CGFloat(picture.width) * 0.45, height: CGFloat(picture.height) * 0.8)
+        if part.width / part.height > aspect {
+            part = part.insetBy(dx: (part.width - part.height * aspect) / 2, dy: 0)
+        } else {
+            part = part.insetBy(dx: 0, dy: (part.height - part.width / aspect) / 2)
+        }
+        guard let cut = picture.cropping(to: part.integral) else { return nil }
+        let scale = 360 / CGFloat(cut.width)
+        let small = CIImage(cgImage: cut).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let blurred = small.clampedToExtent()
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 22])
+            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: gray ? 0 : 1.35])
+            .cropped(to: small.extent)
+        guard let result = context.createCGImage(blurred, from: small.extent.integral.insetBy(dx: 1, dy: 1)),
+              let data = NSBitmapImageRep(cgImage: result).representation(using: .png, properties: [:]) else { return nil }
+        return Backdrop(image: data, rows: brightness(of: result))
+    }
+
+    private static func brightness(of image: CGImage) -> [ClosedRange<Double>] {
+        let side = 24
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        pixels.withUnsafeMutableBytes { buffer in
+            let small = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            small?.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        let values = stride(from: 0, to: pixels.count, by: 4).map { i in
+            (0.2126 * Double(pixels[i]) + 0.7152 * Double(pixels[i + 1]) + 0.0722 * Double(pixels[i + 2])) / 255
+        }
+        return stride(from: 0, to: values.count, by: side).map { start in
+            let row = values[start..<(start + side)]
+            return row.min()!...row.max()!
+        }
+    }
+}
+
 // MARK: - Settings (right-click the widget, then Edit Widget)
 
-enum WidgetAppearance: String, AppEnum {
-    case automatic, light, dark, faded
+enum WidgetAppearance: String, CaseIterable {
+    case automatic = "Automatic", light = "Light", dark = "Dark", faded = "Faded"
 
-    static var typeDisplayRepresentation: TypeDisplayRepresentation { "Appearance" }
-    static var caseDisplayRepresentations: [WidgetAppearance: DisplayRepresentation] {
-        [.automatic: "Automatic", .light: "Light", .dark: "Dark", .faded: "Faded"]
+    /// Accepts any letter case; anything unknown follows the Mac's own light or dark setting.
+    init(saved: String) {
+        self = Self.allCases.first { $0.rawValue.caseInsensitiveCompare(saved) == .orderedSame } ?? .automatic
     }
+}
+
+struct AppearanceOptions: DynamicOptionsProvider {
+    func results() async throws -> [String] { WidgetAppearance.allCases.map(\.rawValue) }
+    func defaultResult() async -> String? { WidgetAppearance.automatic.rawValue }
 }
 
 struct EosynWidgetSettings: WidgetConfigurationIntent {
     static var title: LocalizedStringResource { "Eosyn AI News" }
     static var description: IntentDescription { "Choose how the widget looks." }
 
-    @Parameter(title: "Appearance", default: .automatic) var appearance: WidgetAppearance
+    // Saved as text on purpose: on macOS 27.2 a choice saved as an AppEnum never reached the widget
+    // ("a caseDisplayRepresentations entry was not found"), so every mode came back as Automatic.
+    @Parameter(title: "Appearance", optionsProvider: AppearanceOptions())
+    var appearance: String?
+
+    var look: WidgetAppearance { WidgetAppearance(saved: appearance ?? "") }
 
     init() {}
 }
 
-// MARK: - Graphite on clear glass
+// MARK: - Graphite on frosted glass
 
 /// The widget's colours. Small text stays close to full ink so it reads over any wallpaper.
 struct Look: Equatable {
-    var ink, ink2, onInk, plate, line: Color
-    var lightA, lightB: Color   // the two soft lights of the Mist gradient
-    var textSupport: Double     // strength of the soft patch of glass behind words
+    var ink, ink2, onInk, line: Color
+    var tintTop = Color.clear, tintBottom = Color.clear   // the glass tint over the blurred wallpaper
+    var plateTop = 0.0, plateBottom = 0.0   // brightness of that tint, 0 to 1
+    var limit = 0.0             // text stays readable while the glass is darker (dark) or lighter (light) than this
+    var shine = 0.0             // strength of the highlight along the top
+    var lightA = Color.clear, lightB = Color.clear   // the two soft lights of the Mist gradient
+    var isDark = false
     var gray = false            // Faded: the photo (already made grey) is also softened
     var system = false          // macOS is recolouring the widget itself, so draw only shapes and text
 
-    static let light = Look(ink: Color(hex: 0x1D1D1F), ink2: Color(hex: 0x26262A), onInk: .white, plate: Color(hex: 0xF8F8FA),
-                            line: .black.opacity(0.12), lightA: .white.opacity(0.6), lightB: Color(hex: 0x969EAE).opacity(0.34),
-                            textSupport: 0.54)
-    static let dark = Look(ink: Color(hex: 0xF4F4F6), ink2: Color(hex: 0xEFEFF2), onInk: Color(hex: 0x1D1D1F), plate: Color(hex: 0x1C1C20),
-                           line: .white.opacity(0.14), lightA: Color(hex: 0x969EAC).opacity(0.3), lightB: .black.opacity(0.42),
-                           textSupport: 0.7)
-    static let faded = Look(ink: Color(hex: 0x121214), ink2: Color(hex: 0x1C1C20), onInk: .white, plate: Color(hex: 0xE2E2E6),
-                            line: .black.opacity(0.18), lightA: .white.opacity(0.6), lightB: Color(hex: 0x9E9E9E).opacity(0.34),
-                            textSupport: 0.54, gray: true)
-    /// When macOS fades or tints desktop widgets it keeps only brightness, so everything is white.
-    static let systemTinted = Look(ink: .white, ink2: .white.opacity(0.85), onInk: .white, plate: .clear,
-                                   line: .white.opacity(0.25), lightA: .clear, lightB: .clear, textSupport: 0, system: true)
+    static let light = Look(ink: Color(hex: 0x1D1D1F), ink2: Color(hex: 0x26262A), onInk: .white, line: .black.opacity(0.14),
+                            tintTop: Color(hex: 0xF9F9FB), tintBottom: Color(hex: 0xEAEAEE), plateTop: 0.976, plateBottom: 0.918, limit: 0.59, shine: 0.3,
+                            lightA: .white.opacity(0.35), lightB: Color(hex: 0x969EAE).opacity(0.16))
+    static let dark = Look(ink: Color(hex: 0xF4F4F6), ink2: Color(hex: 0xEFEFF2), onInk: Color(hex: 0x1D1D1F), line: .white.opacity(0.16),
+                           tintTop: Color(hex: 0x28282C), tintBottom: Color(hex: 0x141417), plateTop: 0.158, plateBottom: 0.08, limit: 0.385, shine: 0.1,
+                           lightA: Color(hex: 0x969EAC).opacity(0.14), lightB: .black.opacity(0.2), isDark: true)
+    static let faded = Look(ink: Color(hex: 0x121214), ink2: Color(hex: 0x1C1C20), onInk: .white, line: .black.opacity(0.18),
+                            tintTop: Color(hex: 0xE6E6E8), tintBottom: Color(hex: 0xD6D6DA), plateTop: 0.902, plateBottom: 0.84, limit: 0.57, shine: 0.2,
+                            lightA: .white.opacity(0.3), lightB: Color(hex: 0x9E9E9E).opacity(0.16), gray: true)
+    /// When macOS tints desktop widgets it supplies real glass and keeps only brightness, so everything is white.
+    static let systemTinted = Look(ink: .white, ink2: .white.opacity(0.85), onInk: .white, line: .white.opacity(0.25), system: true)
+
+    /// How strong the tint must be: light, unless the wallpaper would make the words hard to read.
+    func tint(over backdrop: Backdrop?) -> Double {
+        guard let backdrop else { return 1 }  // no picture: a plain plate
+        let last = Double(max(1, backdrop.rows.count - 1))
+        let needed = backdrop.rows.enumerated().map { index, row -> Double in
+            let y = Double(index) / last
+            let plate = plateTop + (plateBottom - plateTop) * y
+            // The highlight brightens the upper half, so dark glass has less room there.
+            let edge = isDark && y < 0.5 ? limit - shine * 0.6 : limit
+            let worst = isDark ? row.upperBound : row.lowerBound
+            guard isDark ? worst > edge : worst < edge else { return 0 }
+            return (worst - edge) / (worst - plate)
+        }
+        return min(0.95, max(0.42, needed.max() ?? 0))
+    }
 
     static func pick(_ appearance: WidgetAppearance, scheme: ColorScheme, mode: WidgetRenderingMode) -> Look {
         guard mode == .fullColor else { return .systemTinted }
@@ -360,7 +468,26 @@ extension EnvironmentValues {
     }
 }
 
-/// Clear tinted glass with two soft lights. macOS animates a widget only when it redraws,
+/// Frosted glass: the blurred wallpaper under a light Graphite tint, with a soft highlight along the top.
+/// When macOS tints widgets it swaps this for real Liquid Glass.
+struct FrostedGlass: View {
+    let look: Look
+    let backdrop: Backdrop?
+
+    var body: some View {
+        let tint = look.tint(over: backdrop)
+        ZStack {
+            if let backdrop, let image = NSImage(data: backdrop.image) {
+                Color.clear.overlay { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) }.clipped()
+            }
+            LinearGradient(colors: [look.tintTop, look.tintBottom], startPoint: .top, endPoint: .bottom).opacity(tint)
+            LinearGradient(colors: [.white.opacity(look.shine), .white.opacity(0)],
+                           startPoint: .topLeading, endPoint: UnitPoint(x: 0.5, y: 0.45))
+        }
+    }
+}
+
+/// Two soft lights on the glass. macOS animates a widget only when it redraws,
 /// so the lights glide to their next place on each timeline entry and after each click.
 struct MistBackground: View {
     @Environment(\.look) private var look
@@ -374,7 +501,6 @@ struct MistBackground: View {
     var body: some View {
         GeometryReader { box in
             ZStack {
-                look.plate.opacity(0.45)
                 light(look.lightA, at: Self.spotsA[phase % 4], in: box.size)
                 light(look.lightB, at: Self.spotsB[phase % 4], in: box.size)
             }
@@ -393,58 +519,6 @@ struct MistBackground: View {
     }
 }
 
-/// A stretchable patch that fades out softly at its edges. It is drawn once as a picture,
-/// so it looks the same however macOS renders the widget (live blurs are not always drawn).
-private enum SoftPatch {
-    static let fade: CGFloat = 12          // how far it fades beyond its edge, and inside it
-    static let caps = EdgeInsets(top: 24, leading: 24, bottom: 24, trailing: 24)
-
-    static let image: NSImage = {
-        let side = 100, points = 50.0, spread = Double(fade) / 2
-        // How solid the patch is this far (in points) from the picture's edge.
-        func solid(_ pixel: Int) -> Double {
-            let x = (Double(pixel) + 0.5) * points / Double(side)
-            let inside = min(x, points - x) - Double(fade)
-            return 0.5 * (1 + erf(inside / (spread * 2.0.squareRoot())))
-        }
-        let edge = (0..<side).map(solid)
-        var pixels = [UInt8](repeating: 0, count: side * side * 4)
-        for y in 0..<side {
-            for x in 0..<side { pixels[(y * side + x) * 4 + 3] = UInt8(edge[x] * edge[y] * 255) }
-        }
-        let made = CGDataProvider(data: Data(pixels) as CFData).flatMap {
-            CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4,
-                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                    provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-        }
-        return made.map { NSImage(cgImage: $0, size: NSSize(width: points, height: points)) } ?? NSImage()
-    }()
-}
-
-private struct TextSupport: ViewModifier {
-    @Environment(\.look) private var look
-
-    func body(content: Content) -> some View {
-        content.background {
-            if look.textSupport > 0 {
-                Image(nsImage: SoftPatch.image)
-                    .resizable(capInsets: SoftPatch.caps)
-                    .renderingMode(.template)
-                    .foregroundStyle(look.plate.opacity(look.textSupport))
-                    .padding(.horizontal, -12 - SoftPatch.fade)
-                    .padding(.vertical, -8 - SoftPatch.fade)
-                    .accessibilityHidden(true)
-            }
-        }
-    }
-}
-
-extension View {
-    /// A soft patch of glass behind words only, so they never blend into the wallpaper.
-    func textSupport() -> some View { modifier(TextSupport()) }
-}
-
 // MARK: - Timeline
 
 struct NewsEntry: TimelineEntry {
@@ -457,6 +531,7 @@ struct NewsEntry: TimelineEntry {
     let today: Int             // stories in the last 24 hours (switched-on categories)
     var photo: Data?           // the lead story's photo
     var appearance = WidgetAppearance.automatic
+    var backdrop: Backdrop?    // the blurred wallpaper
     var phase = 0              // where the gradient's lights are
 
     static let sample: NewsEntry = {
@@ -511,15 +586,16 @@ struct Provider: AppIntentTimelineProvider {
         let (feed, offline) = await NewsStore.load(preferCacheYoungerThan: quickCacheAge)
         let matching = (feed?.items ?? []).filter { !Set($0.categories).isDisjoint(with: enabled) }
         let items = Self.leadFirst(matching)
-        let gray = settings.appearance == .faded
+        let gray = settings.look == .faded
         async let logos = LogoStore.images(for: items.dropFirst().prefix(family.listCount).compactMap(\.logo))
         var photo: Data?
         if let address = items.first?.image { photo = await PhotoStore.photo(for: address, filling: family.photoSize, gray: gray) }
+        let backdrop = await Backdrop.current(gray: gray, aspect: family.aspect)
         let now = Date()
         let today = items.filter { (0..<(24 * 3600)).contains(now.timeIntervalSince($0.publishedDate)) }.count
         return NewsEntry(date: now, items: items, updated: feed.flatMap { parseISODate($0.generatedAt) },
                          enabled: enabled, offline: offline, logos: gray ? await logos.mapValues(PhotoStore.gray) : await logos, today: today, photo: photo,
-                         appearance: settings.appearance, phase: Self.phase(at: now))
+                         appearance: settings.look, backdrop: backdrop, phase: Self.phase(at: now))
     }
 
     /// Same rule as the app's front page: lead with a story that has a photo, a podcast only if nothing else does.
@@ -537,11 +613,14 @@ extension WidgetFamily {
     /// Stories listed under or beside the lead.
     var listCount: Int {
         switch self {
-        case .systemLarge: return 4  // 2 when the lead has a photo
+        case .systemLarge: return 3  // 2 when the lead has a photo
         case .systemExtraLarge: return 5
         default: return 0
         }
     }
+
+    /// Width compared with height.
+    var aspect: CGFloat { self == .systemSmall || self == .systemLarge ? 1 : 2.07 }
 
     /// The lead photo's size in points.
     var photoSize: CGSize {
@@ -588,7 +667,7 @@ struct ToggleBar: View {
 
     private func fill(_ on: Bool) -> Color {
         if look.system { return on ? .white.opacity(0.3) : .clear }
-        return on ? look.ink : look.plate.opacity(0.6)
+        return on ? look.ink : look.ink.opacity(0.08)
     }
 }
 
@@ -610,12 +689,14 @@ struct Picture: View {
 struct LeadPhoto: View {
     @Environment(\.look) private var look
     let image: NSImage
+    var height: CGFloat = .infinity  // at most; it shrinks when the words need the room (sizes differ between Macs)
 
     var body: some View {
         // The frame decides the size; the picture fills it and is cut to fit.
         Color.clear
             .overlay { Picture(image: image).aspectRatio(contentMode: .fill).opacity(look.gray ? 0.8 : 1) }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(minHeight: 50, maxHeight: height)
             .accessibilityHidden(true)
     }
 }
@@ -704,7 +785,6 @@ struct StoryRow: View {
                     Headline(text: item.title, size: 12.5, lines: lines)
                     Meta(item: item, now: now)
                 }
-                .textSupport()
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
@@ -737,7 +817,6 @@ struct TitleBar: View {
                 .foregroundStyle(look.ink2)
             }
             .fixedSize()
-            .textSupport()
             Spacer(minLength: 0)
             ToggleBar(enabled: entry.enabled, labels: labels).fixedSize()
         }
@@ -755,7 +834,6 @@ struct EmptyMessage: View {
                 .foregroundStyle(look.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .textSupport()
             ToggleBar(enabled: entry.enabled)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -790,14 +868,13 @@ struct FrontPage: View {
     private func small(_ lead: NewsItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let photo {
-                LeadPhoto(image: photo).frame(height: 74).padding(.bottom, 7).zIndex(1)
-                Headline(text: lead.title, size: 12.5, lines: 2).textSupport()
+                LeadPhoto(image: photo, height: 74).padding(.bottom, 7).zIndex(1).layoutPriority(1)
+                Headline(text: lead.title, size: 12.5, lines: 2)
             } else {
                 VStack(alignment: .leading, spacing: 3) {
                     Meta(item: lead, now: entry.date)
                     Headline(text: lead.title, size: 13.5, lines: 5)
                 }
-                .textSupport()
             }
             Spacer(minLength: 4)
             ToggleBar(enabled: entry.enabled).zIndex(1)
@@ -817,7 +894,6 @@ struct FrontPage: View {
                         Meta(item: lead, now: entry.date)
                         Headline(text: lead.title, size: 15, lines: 4)
                     }
-                    .textSupport()
                 }
                 Spacer(minLength: 4)
                 ToggleBar(enabled: entry.enabled).zIndex(1)
@@ -831,17 +907,17 @@ struct FrontPage: View {
             TitleBar(entry: entry).padding(.bottom, 11)
             StoryLink(item: lead) {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let photo { LeadPhoto(image: photo).frame(height: 160).padding(.bottom, 9).zIndex(1) }
+                    if let photo { LeadPhoto(image: photo, height: 160).padding(.bottom, 9).zIndex(1).layoutPriority(1) }
                     VStack(alignment: .leading, spacing: 1) {
                         Headline(text: lead.title, size: photo == nil ? 19 : 15, lines: photo == nil ? 4 : 2)
                         Meta(item: lead, now: entry.date)
                     }
-                    .textSupport()
                 }
             }
-            Spacer(minLength: 6)
+            .layoutPriority(1)
+            Spacer(minLength: 9)
             // Without a photo there is room for more stories.
-            rows(photo == nil ? 4 : 2, lines: 1, ruleFirst: true)
+            rows(photo == nil ? 3 : 2, lines: 1, ruleFirst: true)
         }
     }
 
@@ -852,16 +928,20 @@ struct FrontPage: View {
                 HStack(alignment: .top, spacing: 24) {
                     StoryLink(item: lead) {
                         VStack(alignment: .leading, spacing: 0) {
-                            if let photo { LeadPhoto(image: photo).frame(height: 210).padding(.bottom, 10).zIndex(1) }
+                            if let photo { LeadPhoto(image: photo, height: 210).padding(.bottom, 10).zIndex(1).layoutPriority(1) }
                             VStack(alignment: .leading, spacing: 3) {
                                 Headline(text: lead.title, size: photo == nil ? 26 : 19, lines: photo == nil ? 6 : 3)
                                 Meta(item: lead, now: entry.date)
                             }
-                            .textSupport()
                         }
                     }
                     .frame(width: (box.size.width - 24) * 0.541, alignment: .topLeading)
-                    rows(5, lines: 2)
+                    // As many whole stories as fit: long headlines take two lines.
+                    ViewThatFits(in: .vertical) {
+                        rows(5, lines: 2)
+                        rows(4, lines: 2)
+                        rows(3, lines: 2)
+                    }
                 }
             }
         }
@@ -900,21 +980,22 @@ struct EosynWidgetView: View {
     let entry: NewsEntry
 
     var body: some View {
-        WidgetPage(entry: entry, family: family, look: .pick(entry.appearance, scheme: scheme, mode: mode))
+        let look = Look.pick(entry.appearance, scheme: scheme, mode: mode)
+        WidgetPage(entry: entry, family: family, look: look)
+            .containerBackground(for: .widget) { FrostedGlass(look: look, backdrop: entry.backdrop) }
     }
 }
 
 // MARK: - Widget
 
 struct EosynWidget: Widget {
-    let kind = "EosynNewsWidget"  // renamed so macOS treats the redesigned widget as new (no old cached copies)
+    // Renamed so macOS treats the redesigned widget as new (no old cached copies). It must change
+    // again if the type of configuration below ever does: macOS remembers the type by this name.
+    let kind = "EosynFrontPageWidget"
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: kind, intent: EosynWidgetSettings.self, provider: Provider()) { entry in
-            // A fully clear background: macOS requires one, and leaving it clear lets the
-            // system's frosted glass plate show through, so the wallpaper stays visible.
             EosynWidgetView(entry: entry)
-                .containerBackground(for: .widget) { Color.clear }
         }
         .configurationDisplayName("Eosyn AI News")
         .description("Daily AI news from trusted sources. Click the category buttons to switch them on or off.")
