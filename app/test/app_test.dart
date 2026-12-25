@@ -6,6 +6,7 @@ import 'package:eosyn/models.dart';
 import 'package:eosyn/news_repository.dart';
 import 'package:eosyn/ui/front_page.dart';
 import 'package:eosyn/ui/parts.dart';
+import 'package:eosyn/ui/sidebar.dart';
 import 'package:eosyn/ui/story_row.dart';
 import 'package:eosyn/ui/theme.dart';
 import 'package:flutter/material.dart';
@@ -140,6 +141,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('OpenAI ships a new reasoning model'), findsOneWidget);
     expect(find.text('All news'), findsWidgets);
+    // The logo and name sit at the top of the sidebar.
+    expect(find.descendant(of: find.byType(Sidebar), matching: find.text('Eosyn')), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(Sidebar),
+            matching: find.byWidgetPredicate(
+                (w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == 'assets/eosyn_icon.png')),
+        findsOneWidget);
     expect(find.byTooltip('Official: published by the company itself'), findsOneWidget);
     // Switch Podcasts off from the sidebar: the podcast story leaves All news.
     await tester.tap(find.byType(MiniSwitch).last);

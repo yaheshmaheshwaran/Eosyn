@@ -25,9 +25,10 @@ class Sidebar extends StatelessWidget {
         border: Border(right: BorderSide(color: p.line, width: 0.5)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const _Brand(),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(10, 52, 10, 12), // top: the window buttons
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
             children: [
               _Row(
                 icon: CupertinoIcons.square_list,
@@ -54,6 +55,24 @@ class Sidebar extends StatelessWidget {
           ),
         ),
         _Status(state: state),
+      ]),
+    );
+  }
+}
+
+/// The logo and name, under the window buttons.
+class _Brand extends StatelessWidget {
+  const _Brand();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 48, 18, 14),
+      child: Row(children: [
+        Image.asset('assets/eosyn_icon.png',
+            width: 28, height: 28, filterQuality: FilterQuality.medium, excludeFromSemantics: true),
+        const SizedBox(width: 9),
+        Text('Eosyn', style: Type.title.copyWith(color: Palette.of(context).text)),
       ]),
     );
   }
