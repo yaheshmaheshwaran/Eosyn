@@ -39,6 +39,12 @@ struct NewsItem: Decodable, Identifiable, Hashable {
     var publishedDate: Date { parseISODate(published) ?? .distantPast }
     var link: URL? { URL(string: url) }
     var isPrimary: Bool { trust == "primary" }
+
+    /// The start of the summary on one line, or nil when the story has none. No widget shows more than this.
+    var brief: String? {
+        let words = (summary ?? "").prefix(400).split(whereSeparator: \.isWhitespace)
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
 }
 
 struct NewsFeed: Decodable {
@@ -559,9 +565,9 @@ struct EosynWidgetSettings: WidgetConfigurationIntent {
 
 // MARK: - Graphite on frosted glass
 
-/// The widget's colours. Small text stays close to full ink so it reads over any wallpaper.
+/// The widget's colours: headlines in full ink, summaries a soft shade lighter, so the two are easy to tell apart.
 struct Look: Equatable {
-    var ink, ink2, onInk, line: Color
+    var ink, ink2, soft, onInk, line: Color   // headlines, small labels, summaries, on dark buttons, thin lines
     var tintTop = Color.clear, tintBottom = Color.clear   // the glass tint over the blurred wallpaper
     var plateTop = 0.0, plateBottom = 0.0   // brightness of that tint, 0 to 1
     var limit = 0.0             // text stays readable while the glass is darker (dark) or lighter (light) than this
@@ -571,17 +577,17 @@ struct Look: Equatable {
     var gray = false            // Faded: the photo (already made grey) is also softened
     var system = false          // macOS is recolouring the widget itself, so draw only shapes and text
 
-    static let light = Look(ink: Color(hex: 0x1D1D1F), ink2: Color(hex: 0x26262A), onInk: .white, line: .black.opacity(0.14),
-                            tintTop: Color(hex: 0xF9F9FB), tintBottom: Color(hex: 0xEAEAEE), plateTop: 0.976, plateBottom: 0.918, limit: 0.59, shine: 0.3,
+    static let light = Look(ink: Color(hex: 0x0E0E10), ink2: Color(hex: 0x26262A), soft: Color(hex: 0x3E4048), onInk: .white, line: .black.opacity(0.14),
+                            tintTop: Color(hex: 0xF9F9FB), tintBottom: Color(hex: 0xEAEAEE), plateTop: 0.976, plateBottom: 0.918, limit: 0.69, shine: 0.3,
                             lightA: .white.opacity(0.35), lightB: Color(hex: 0x969EAE).opacity(0.16))
-    static let dark = Look(ink: Color(hex: 0xF4F4F6), ink2: Color(hex: 0xEFEFF2), onInk: Color(hex: 0x1D1D1F), line: .white.opacity(0.16),
-                           tintTop: Color(hex: 0x28282C), tintBottom: Color(hex: 0x141417), plateTop: 0.158, plateBottom: 0.08, limit: 0.385, shine: 0.1,
+    static let dark = Look(ink: .white, ink2: Color(hex: 0xEFEFF2), soft: Color(hex: 0xD0D2D8), onInk: Color(hex: 0x1D1D1F), line: .white.opacity(0.16),
+                           tintTop: Color(hex: 0x28282C), tintBottom: Color(hex: 0x141417), plateTop: 0.158, plateBottom: 0.08, limit: 0.325, shine: 0.1,
                            lightA: Color(hex: 0x969EAC).opacity(0.14), lightB: .black.opacity(0.2), isDark: true)
-    static let faded = Look(ink: Color(hex: 0x121214), ink2: Color(hex: 0x1C1C20), onInk: .white, line: .black.opacity(0.18),
-                            tintTop: Color(hex: 0xE6E6E8), tintBottom: Color(hex: 0xD6D6DA), plateTop: 0.902, plateBottom: 0.84, limit: 0.57, shine: 0.2,
+    static let faded = Look(ink: Color(hex: 0x0A0A0C), ink2: Color(hex: 0x1C1C20), soft: Color(hex: 0x3C3C40), onInk: .white, line: .black.opacity(0.18),
+                            tintTop: Color(hex: 0xE6E6E8), tintBottom: Color(hex: 0xD6D6DA), plateTop: 0.902, plateBottom: 0.84, limit: 0.67, shine: 0.2,
                             lightA: .white.opacity(0.3), lightB: Color(hex: 0x9E9E9E).opacity(0.16), gray: true)
     /// When macOS tints desktop widgets it supplies real glass and keeps only brightness, so everything is white.
-    static let systemTinted = Look(ink: .white, ink2: .white.opacity(0.85), onInk: .white, line: .white.opacity(0.25), system: true)
+    static let systemTinted = Look(ink: .white, ink2: .white.opacity(0.85), soft: .white.opacity(0.78), onInk: .white, line: .white.opacity(0.25), system: true)
 
     /// How strong the tint must be: light, unless the wallpaper would make the words hard to read.
     func tint(over backdrop: Backdrop?) -> Double {
@@ -696,17 +702,17 @@ struct NewsEntry: TimelineEntry {
 
     static let sample: NewsEntry = {
         func hoursAgo(_ h: Double) -> String { ISO8601DateFormatter().string(from: Date().addingTimeInterval(-h * 3600)) }
-        func story(_ id: String, _ title: String, _ source: String, _ hours: Double) -> NewsItem {
+        func story(_ id: String, _ title: String, _ source: String, _ hours: Double, _ summary: String) -> NewsItem {
             NewsItem(id: id, title: title, url: "https://github.com/yaheshmaheshwaran/Eosyn", source: source, trust: "press",
-                     published: hoursAgo(hours), categories: ["updates"], summary: nil, logo: nil, logoName: source)
+                     published: hoursAgo(hours), categories: ["updates"], summary: summary, logo: nil, logoName: source)
         }
         return NewsEntry(date: Date(), items: [
-            story("1", "Your daily AI news, gathered from trusted sources", "Eosyn", 1),
-            story("2", "New models and what they can do", "Models", 2),
-            story("3", "What AI leaders are saying today", "Leaders", 3),
-            story("4", "Start-ups, funding and launches", "Startups", 5),
-            story("5", "The latest AI podcast episodes", "Podcasts", 8),
-            story("6", "Updates from the big AI labs", "Updates", 9),
+            story("1", "Your daily AI news, gathered from trusted sources", "Eosyn", 1, "The biggest AI stories of the day in one place, each with a short summary. Click a story to read all of it."),
+            story("2", "New models and what they can do", "Models", 2, "New releases from the AI labs, explained in a line or two."),
+            story("3", "What AI leaders are saying today", "Leaders", 3, "Interviews, posts and talks from the people building AI."),
+            story("4", "Start-ups, funding and launches", "Startups", 5, "Who raised money, who launched and what they are making."),
+            story("5", "The latest AI podcast episodes", "Podcasts", 8, "Fresh conversations to listen to on the way to work."),
+            story("6", "Updates from the big AI labs", "Updates", 9, "Product news and research from the biggest companies."),
         ], updated: Date(), enabled: Set(NewsCategory.allCases.map(\.rawValue)), offline: false, logos: [:], today: 6, slides: 6)
     }()
 }
@@ -957,7 +963,8 @@ struct SlidePicture: View {
                 } else {
                     ZStack {
                         look.ink.opacity(0.1)
-                        Logo(item: item, data: item.logo.flatMap { entry.logos[$0] }, size: family == .systemSmall ? 30 : 52)
+                        Logo(item: item, data: item.logo.flatMap { entry.logos[$0] }, size: family == .systemSmall ? 26 : 48)
+                            .padding(.bottom, family == .systemSmall ? 14 : 0)  // clear of the dots
                     }
                 }
             }
@@ -1035,7 +1042,7 @@ struct Headline: View {
     }
 }
 
-/// Source and age.
+/// Source, and its age in the softer shade.
 struct Meta: View {
     @Environment(\.look) private var look
     let item: NewsItem
@@ -1043,11 +1050,10 @@ struct Meta: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Text(item.source).fontWeight(.semibold)
-            Text(shortAgo(item.publishedDate, now: now)).fixedSize()
+            Text(item.source).fontWeight(.semibold).foregroundStyle(look.ink)
+            Text(shortAgo(item.publishedDate, now: now)).foregroundStyle(look.soft).fixedSize()
         }
         .font(.system(size: 11))
-        .foregroundStyle(look.ink2)
         .lineLimit(1)
     }
 }
@@ -1061,24 +1067,71 @@ struct StoryLink<Content: View>: View {
     }
 }
 
+/// The first lines of the story, in smaller text under the headline.
+struct Summary: View {
+    @Environment(\.look) private var look
+    let item: NewsItem
+    let size: CGFloat
+    let lines: Int
+
+    var body: some View {
+        if let brief = item.brief {
+            Text(brief)
+                .font(.system(size: size))
+                .foregroundStyle(look.soft)
+                .lineLimit(lines)
+                .multilineTextAlignment(.leading)
+                .contentTransition(.opacity)
+        }
+    }
+}
+
+/// A story in a list: its headline, then the source, age and start of the summary on one line.
 struct StoryRow: View {
+    @Environment(\.look) private var look
     let item: NewsItem
     let logo: Data?
-    let lines: Int
     let now: Date
 
     var body: some View {
         StoryLink(item: item) {
             HStack(alignment: .top, spacing: 10) {
                 Logo(item: item, data: logo).zIndex(1)
-                VStack(alignment: .leading, spacing: 0) {
-                    Headline(text: item.title, size: 12.5, lines: lines)
-                    Meta(item: item, now: now)
+                VStack(alignment: .leading, spacing: 1) {
+                    Headline(text: item.title, size: 12.5, lines: 1)
+                    Text(details)
+                        .font(.system(size: 11))
+                        .foregroundStyle(look.soft)
+                        .lineLimit(1)
+                        .contentTransition(.opacity)
                 }
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
         }
+    }
+
+    private var details: AttributedString {
+        var source = AttributedString(item.source)
+        source.font = .system(size: 11, weight: .semibold)
+        source.foregroundColor = look.ink2
+        return source + AttributedString(" " + shortAgo(item.publishedDate, now: now) + (item.brief.map { " · " + $0 } ?? ""))
+    }
+}
+
+/// One line naming the story after this one.
+struct NextLabel: View {
+    @Environment(\.look) private var look
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text("Next").foregroundStyle(look.soft)
+            Text(title).fontWeight(.semibold).foregroundStyle(look.ink).contentTransition(.opacity)
+        }
+        .font(.system(size: 11))
+        .lineLimit(1)
+        .contentShape(Rectangle())
     }
 }
 
@@ -1155,8 +1208,11 @@ struct FrontPage: View {
 
     private func small(_ lead: NewsItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            SlidePicture(entry: entry, item: lead, family: family, height: 74).padding(.bottom, 7).zIndex(1).layoutPriority(1)
-            Headline(text: lead.title, size: 12.5, lines: 2)
+            SlidePicture(entry: entry, item: lead, family: family, height: 59).padding(.bottom, 6).zIndex(1).layoutPriority(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Headline(text: lead.title, size: 12, lines: 2).layoutPriority(1)
+                Summary(item: lead, size: 10.5, lines: 2)  // one line under a two-line headline
+            }
             Spacer(minLength: 4)
             ToggleBar(enabled: entry.enabled).zIndex(1)
         }
@@ -1168,16 +1224,35 @@ struct FrontPage: View {
         HStack(spacing: 14) {
             SlidePicture(entry: entry, item: lead, family: family).aspectRatio(1, contentMode: .fit).zIndex(1)
             VStack(alignment: .leading, spacing: 0) {
-                StoryLink(item: lead) {
+                // A short story leaves room for the next one; a long one uses it for more of its summary.
+                ViewThatFits(in: .vertical) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Meta(item: lead, now: entry.date)
-                        Headline(text: lead.title, size: 15, lines: 4)
+                        mediumStory(lead).fixedSize(horizontal: false, vertical: true)
+                        if entry.items.count > 1 { nextLine(entry.items[1]) }
                     }
+                    mediumStory(lead)
                 }
-                Spacer(minLength: 4)
+                Spacer(minLength: 5)
                 ToggleBar(enabled: entry.enabled).zIndex(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func mediumStory(_ lead: NewsItem) -> some View {
+        StoryLink(item: lead) {
+            VStack(alignment: .leading, spacing: 1) {
+                Meta(item: lead, now: entry.date).layoutPriority(1)
+                Headline(text: lead.title, size: 13, lines: 3).layoutPriority(1)
+                Summary(item: lead, size: 11, lines: 4).padding(.top, 1)
+            }
+        }
+    }
+
+    private func nextLine(_ item: NewsItem) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Rule()
+            StoryLink(item: item) { NextLabel(title: item.title) }
         }
     }
 
@@ -1188,14 +1263,15 @@ struct FrontPage: View {
                 SlidePicture(entry: entry, item: lead, family: family, height: 160).padding(.bottom, 9).zIndex(1).layoutPriority(1)
                 StoryLink(item: lead) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Headline(text: lead.title, size: 15, lines: 2)
                         Meta(item: lead, now: entry.date)
+                        Headline(text: lead.title, size: 14, lines: 2)
+                        Summary(item: lead, size: 11.5, lines: 2).fixedSize(horizontal: false, vertical: true).padding(.top, 1)
                     }
                 }
             }
             .layoutPriority(1)
             Spacer(minLength: 9)
-            rows(2, lines: 1, ruleFirst: true)
+            rows(2, spacing: 8, ruleFirst: true)
         }
     }
 
@@ -1207,28 +1283,29 @@ struct FrontPage: View {
                     VStack(alignment: .leading, spacing: 0) {
                         SlidePicture(entry: entry, item: lead, family: family, height: 210).padding(.bottom, 10).zIndex(1).layoutPriority(1)
                         StoryLink(item: lead) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Headline(text: lead.title, size: 19, lines: 3)
+                            VStack(alignment: .leading, spacing: 1) {
                                 Meta(item: lead, now: entry.date)
+                                Headline(text: lead.title, size: 16, lines: 2)
+                                Summary(item: lead, size: 12.5, lines: 2).fixedSize(horizontal: false, vertical: true).padding(.top, 1)
                             }
                         }
                     }
                     .frame(width: (box.size.width - 24) * 0.541, alignment: .topLeading)
-                    // As many whole stories as fit: long headlines take two lines.
+                    // As many whole stories as fit (sizes differ between Macs).
                     ViewThatFits(in: .vertical) {
-                        rows(5, lines: 2)
-                        rows(4, lines: 2)
+                        rows(5, spacing: 11)
+                        rows(4, spacing: 11)
                     }
                 }
             }
         }
     }
 
-    private func rows(_ count: Int, lines: Int, ruleFirst: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func rows(_ count: Int, spacing: CGFloat, ruleFirst: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
             ForEach(Array(entry.items.dropFirst().prefix(count).enumerated()), id: \.element.id) { index, item in
                 if index > 0 || ruleFirst { Rule() }
-                StoryRow(item: item, logo: item.logo.flatMap { entry.logos[$0] }, lines: lines, now: entry.date)
+                StoryRow(item: item, logo: item.logo.flatMap { entry.logos[$0] }, now: entry.date)
             }
         }
     }
