@@ -3,79 +3,582 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Eosyn — Daily AI News</title>
+<title>Eosyn: AI news, right on your desktop</title>
+<meta name="description" content="Eosyn is a free app for Mac and Windows. It collects AI news from 30 trusted sources, with short summaries. On a Mac, it also has a desktop widget.">
+<meta name="theme-color" content="#f2f2f0">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Eosyn: AI news, right on your desktop">
+<meta property="og:description" content="AI news from 30 trusted sources in one calm desktop app. Free for macOS and Windows.">
+<meta property="og:url" content="https://yaheshmaheshwaran.github.io/Eosyn/">
+<meta property="og:image" content="https://yaheshmaheshwaran.github.io/Eosyn/assets/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.png">
+<link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  :root { --bg:#0f1115; --card:#181b22; --text:#e8eaf0; --muted:#9aa1b2; --accent:#7c9cff; --line:#262a33; }
-  @media (prefers-color-scheme: light) { :root { --bg:#f6f7f9; --card:#fff; --text:#16181d; --muted:#5d6472; --accent:#3557e0; --line:#e3e6eb; } }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
-  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { margin:0; font-size: 26px; letter-spacing:-0.02em; }
-  .sub { color:var(--muted); margin:4px 0 20px; font-size:13px; }
-  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px; }
-  .chip { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:999px; padding:6px 12px; font-size:13px; cursor:pointer; }
-  .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .item { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:10px; }
-  .item a { color:var(--text); text-decoration:none; font-weight:600; }
-  .item a:hover { color:var(--accent); }
-  .meta { color:var(--muted); font-size:12px; margin-top:2px; }
-  .sum { margin:6px 0 0; font-size:14px; }
-  .row { display:flex; gap:12px; }
-  .logo { width:32px; height:32px; border-radius:8px; object-fit:cover; background:var(--line); flex-shrink:0; }
-  .tag { display:inline-block; font-size:11px; color:var(--accent); margin-right:6px; }
-  .empty { color:var(--muted); padding:24px 0; }
+@font-face { font-family: Archivo; src: url(assets/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+@font-face { font-family: "Source Serif 4"; src: url(assets/source-serif.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+:root {
+  --paper: #f2f2f0; --ink: #17181a; --soft: #53575c; --line: #c5c9cc; --blue: #2b4659; --steel: #8aa5b8;
+  --sans: Archivo, "Helvetica Neue", Arial, sans-serif; --serif: "Source Serif 4", Georgia, serif;
+  --edge: clamp(18px, 4vw, 56px); --ease: cubic-bezier(.2, .8, .2, 1);
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; -webkit-text-size-adjust: 100%; }
+body { background: var(--paper); color: var(--ink); font: 400 20px/1.55 var(--serif); -webkit-font-smoothing: antialiased; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-underline-offset: .18em; text-decoration-thickness: 1px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 3px var(--steel); }
+.wrap { max-width: 1360px; margin: 0 auto; padding: 0 var(--edge); }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--ink); color: var(--paper); padding: 8px 14px; z-index: 9; }
+.skip:focus { left: 8px; }
+h1, h2, .head { font-family: var(--sans); font-stretch: 62%; font-weight: 900; line-height: .9; letter-spacing: -.008em; word-spacing: .07em; text-wrap: balance; }
+h2 { font-size: clamp(2.1rem, 4.4vw, 3.7rem); font-stretch: 84%; font-weight: 800; line-height: 1.02; word-spacing: 0; letter-spacing: -.02em; }
+h3 { font-family: var(--sans); font-size: 1.32rem; line-height: 1.22; font-weight: 750; }
+.small { font: 500 1rem/1.45 var(--sans); color: var(--soft); }
+
+/* Masthead */
+.mast { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 0 14px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 850 1.65rem/1 var(--sans); font-stretch: 100%; letter-spacing: -.03em; }
+.brand img { width: 42px; height: 42px; margin-left: -4px; }
+.mast nav { display: flex; align-items: center; gap: 28px; font: 600 .95rem/1 var(--sans); }
+.mast nav a { text-decoration: none; padding: 8px 0; }
+.mast nav a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+.mast .btn { min-height: 0; padding: 11px 16px; font-size: .95rem; } .mast nav .btn:hover { text-decoration: none; }
+
+/* Home screen: words on the wall, the desk below */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(500px, 1fr); gap: 24px clamp(28px, 4vw, 64px); align-items: end; padding: clamp(10px, 1.4vw, 20px) 0 clamp(24px, 2.4vw, 34px); }
+h1 { font-size: clamp(3.1rem, 6.6vw, 6.1rem); line-height: .96; margin-left: -.03em; }
+.hero p { font-size: 1.12rem; line-height: 1.45; max-width: 34em; text-wrap: pretty; }
+.get { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 12px; }
+.btn { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 12px 20px; font: 700 1.06rem/1.1 var(--sans); text-decoration: none; border: 2px solid var(--ink); transition: background .2s, color .2s; }
+.btn svg { width: 21px; height: 21px; flex: none; }
+.btn.main { background: var(--ink); color: var(--paper); } .get .main { order: -1; }
+.btn:hover { background: var(--blue); border-color: var(--blue); color: #fff; }
+.shot { position: relative; border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(21, 22, 23, .22), 0 2px 5px rgba(27, 28, 29, .2), 0 26px 50px rgba(27, 28, 29, .22); }
+.shot::before { content: ""; position: absolute; left: 1.7%; top: 2.8%; width: 5.4%; aspect-ratio: 5.2; background: radial-gradient(circle at 16.6% 50%, #ff5f57 0 13.5%, transparent 14.500%), radial-gradient(circle at 50% 50%, #febc2e 0 13.5%, transparent 14.500%), radial-gradient(circle at 83.4% 50%, #28c840 0 13.5%, transparent 14.500%); }
+figcaption { padding-top: 9px; }
+
+section { position: relative; }
+.pad { padding-top: clamp(56px, 7vw, 104px); padding-bottom: clamp(56px, 7vw, 104px); }
+.top { display: flex; align-items: end; justify-content: space-between; gap: 24px 48px; flex-wrap: wrap; margin-bottom: clamp(26px, 3.4vw, 46px); }
+.top p { max-width: 30em; }
+
+/* Today's stories: a newspaper on the desk */
+.wood { background: linear-gradient(rgba(30, 16, 6, .42), transparent 26px calc(100% - 30px), rgba(30, 16, 6, .3)), url(assets/desk.webp) 50% 0 / 1600px; }
+.sheet { position: relative; max-width: 1180px; margin: 0 auto; padding: clamp(24px, 3.4vw, 48px) clamp(20px, 4vw, 60px) clamp(30px, 3.6vw, 50px); background: linear-gradient(90deg, rgba(46, 47, 49, .07), transparent 5% 95%, rgba(46, 47, 49, .08)), #f4f4f2; box-shadow: 0 1px 3px rgba(19, 19, 20, .5), 0 18px 34px rgba(19, 19, 20, .38); }
+.sheet::before { content: ""; position: absolute; inset: 6px 4px -4px; z-index: -1; background: #dee0e2; transform: rotate(.7deg); box-shadow: 0 2px 5px rgba(19, 19, 20, .4), 0 14px 30px rgba(19, 19, 20, .3); }
+.wood .wrap { position: relative; z-index: 0; }
+.sheet h2 { font-size: clamp(3rem, 8.6vw, 7.4rem); font-stretch: 62%; font-weight: 900; line-height: .9; letter-spacing: -.008em; text-align: center; }
+.dates { display: flex; justify-content: space-between; gap: 6px 20px; flex-wrap: wrap; margin: 18px 0 clamp(22px, 2.6vw, 34px); padding: 9px 0; border-top: 4px solid var(--ink); border-bottom: 1px solid var(--ink); font: 600 .95rem/1.35 var(--sans); }
+.paper { display: grid; grid-template-columns: 1fr 1fr; gap: 0 clamp(22px, 2.6vw, 38px); }
+.paper { min-height: 590px; } /* room for the stories, so nothing jumps when they arrive */
+.paper > div { border-left: 1px solid var(--line); padding-left: clamp(22px, 2.6vw, 38px); }
+.story a { text-decoration: none; }
+.story a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+.story p.sum { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 8px; font-size: 1.08rem; line-height: 1.5; }
+.story + .story { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 20px; }
+.story .small { margin-bottom: 6px; }
+.big img { width: 100%; aspect-ratio: 5 / 2.6; object-fit: cover; border: 1px solid var(--ink); margin-bottom: 18px; }
+.big h3 { font-size: clamp(1.6rem, 2.4vw, 2.1rem); line-height: 1.12; letter-spacing: -.012em; text-wrap: balance; }
+.big p.sum { font-size: 1.12rem; -webkit-line-clamp: 4; margin-top: 12px; }
+.more { display: inline-block; margin-top: 34px; font: 700 1.06rem/1.3 var(--sans); }
+
+/* How it works */
+.app { display: grid; grid-template-columns: minmax(260px, 4fr) 9fr; gap: 32px clamp(32px, 5vw, 76px); align-items: center; }
+.how { list-style: none; padding: 0; counter-reset: h; display: grid; gap: 28px; }
+.how li { counter-increment: h; position: relative; padding-left: 62px; }
+.how li::before { content: counter(h); position: absolute; left: 0; top: 0; width: 42px; height: 42px; background: var(--blue); color: #fff; font: 800 1.35rem/42px var(--sans); text-align: center; }
+.how p, .own p { margin-top: 5px; }
+.own { margin-top: clamp(34px, 4vw, 54px); padding-top: 24px; border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(260px, 4fr) 9fr; gap: 6px clamp(32px, 5vw, 76px); } .own p { margin: 0; max-width: 44em; }
+
+/* Widget: the real widget's light look (colours from EosynWidget.swift), on a silver desktop */
+.stage { background: linear-gradient(var(--paper), #dfe2e4 26%, #cbd0d3 46%, #c0c6ca); overflow: hidden; }
+/* A Mac in 3D on a desk of real size (120 x 60 x 72 cm; 3.2em is 1 cm), seen from above and a little to the left. --m is a hundredth of the Mac's width, --v the part of its screen in view.
+   The camera looks down as far as the lid leans back, so the screen still faces the reader. */
+.mac { --turn: 5deg; --tilt: 28deg; --k: 1; --m: calc(var(--m0) * var(--k)); --u: calc(var(--m) * .079); --f: 1.1; --v: 97em; --z: 1.45; --wide: -55; --close: -72.5; --away: .275; font-size: var(--m); width: 100em; margin: 0 auto; perspective: 900em; perspective-origin: 50% 49em; position: absolute; top: 0; left: calc(50% + var(--m0) * var(--wide)); transform-origin: 0 0; transition: transform 1.5s cubic-bezier(.5, 0, .2, 1); }
+/* .far shows the whole desk, .near is close enough to read the widgets */
+/* and then the Mac is drawn at that size, so its words are sharp */
+.desk { --m0: min(9.8px, 100vw / 188); position: relative; height: calc(var(--m0) * 114); }
+.mac.far { transform: translate(calc(var(--m0) * (var(--wide) * -1 - 50 * var(--away))), calc(var(--m0) * 3)) scale(var(--away)); }
+.mac.near { transform: translateX(calc(var(--m0) * (var(--close) - var(--wide)))) scale(var(--z)); }
+.mac.near.sharp { --k: var(--z); left: calc(50% + var(--m0) * var(--close)); transform: none; transition: none; }
+.scene, .lid, .base { transform-style: preserve-3d; }
+/* The model's see-through layers would catch clicks meant for the widget */
+.mac { pointer-events: none; } .widget { pointer-events: auto; }
+.scene { position: relative; transform: rotateZ(calc(var(--turn) * .24)) rotateX(calc(var(--tilt) * -1)) rotateY(var(--turn)); transform-origin: 50% 100%; }
+.lid { position: relative; padding: 1.5em 1.5em 2.1em; background: #0b0b0c; border-radius: 3em 3em .6em .6em; box-shadow: inset 0 0 0 .12em #2c2c2f; transform: rotateX(26deg); transform-origin: 50% 100%; }
+.js .lid { transform: rotateX(-38deg); transition: transform 1.7s var(--ease); }
+.js .open .lid { transform: rotateX(26deg); }
+.lid > i, .base > i { position: absolute; inset: 0; border-radius: inherit; background: #b4b5b9; transform: translateZ(calc(var(--n) * -.16em)); }
+.lid > i { inset: -.18em; background: #c3c4c8; } .lid > i:last-of-type { background: #e2e2e5; }
+.base { position: absolute; left: 0; top: calc(100% - .2em); width: 100em; height: 70.7em; border-radius: 3em; transform: rotateX(90deg); transform-origin: 50% 0; }
+.base img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; transform: translateZ(calc(var(--n, 0) * .1em)); }
+.base > i { background: #b9babe; } .base > i:nth-of-type(n+7) { background: #8d8e93; }
+/* The table lies just under the Mac; the Mac's shadow is part of its picture */
+.base .table { inset: auto; left: -140em; top: -45em; width: 380em; height: 190em; border-radius: 1em; transform: translateZ(-1.8em); }
+.base u { position: absolute; transform-origin: 0 0; }
+.base .edge { left: -140em; top: 145em; width: 380em; height: 8em; transform: translateZ(-1.8em) rotateX(-90deg); background: linear-gradient(rgba(255, 235, 210, .4), transparent 12%, rgba(40, 20, 8, .34)), url(assets/wood.webp) 0 0 / 190em 24em; }
+/* Under the top: a rail, four legs and a drawer unit. --x and --y are the front left corner. */
+.base .apron { left: -120em; top: 136em; width: 340em; height: 17em; transform: translateZ(-9.8em) rotateX(-90deg); background: linear-gradient(rgba(25, 12, 4, .72), rgba(35, 18, 8, .3)), url(assets/wood.webp) 0 40% / 190em 34em; }
+.base .leg, .base .side { left: var(--x); top: var(--y); width: 16em; height: 222em; transform: translateZ(-9.8em) rotateX(-90deg); background: linear-gradient(rgba(25, 12, 4, .6), rgba(35, 18, 8, .1) 14%, transparent 80%, rgba(25, 12, 4, .35)), linear-gradient(90deg, rgba(255, 235, 210, .2), transparent 14% 82%, rgba(30, 15, 5, .3)), url(assets/leg.webp) 0 0 / 100% 100%; }
+.base .side { transform: translateZ(-9.8em) rotateX(-90deg) rotateY(90deg); background: linear-gradient(rgba(20, 10, 4, .8), rgba(30, 15, 6, .5)), url(assets/leg.webp) 0 0 / 100% 100%; }
+.base .back { filter: brightness(.62); }
+.base .drawers { left: 104em; top: 133em; width: 110em; height: 216em; transform: translateZ(-9.8em) rotateX(-90deg); background: linear-gradient(rgba(25, 12, 4, .6), transparent 16%, transparent 80%, rgba(25, 12, 4, .3)), linear-gradient(rgba(20, 10, 4, .85) 0 1.4em, rgba(255, 235, 210, .3) 1.4em 2.2em, transparent 2.2em) 0 17em / 100% 66.4em, url(assets/front.webp) 0 17em / 100% 66.4em; }
+.base .drawers::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#59524b, #1d1916) 50% 31em / 34em 3.4em no-repeat, linear-gradient(#59524b, #1d1916) 50% 97.4em / 34em 3.4em no-repeat, linear-gradient(#59524b, #1d1916) 50% 163.8em / 34em 3.4em no-repeat; }
+.base .drawers + u { left: 104em; top: 133em; width: 130em; height: 216em; transform: translateZ(-9.8em) rotateX(-90deg) rotateY(90deg); background: linear-gradient(rgba(20, 10, 4, .8), rgba(30, 15, 6, .5)), url(assets/wood.webp) 0 0 / 190em 72em; }
+/* The floor is flat and lies behind the 3D desk */
+.floor { position: absolute; left: -400em; width: 900em; top: 172em; height: 300em; transform: rotate(-.8deg); background: linear-gradient(#e9ebed 0 6em, #9ca0a5 6em 6.5em, #d5d7d8 6.5em 11em, rgba(47, 48, 50, .55) 11em, rgba(47, 48, 50, .12) 24em, transparent 60em), url(assets/floor.webp) 50% 11em / 100% 290em, #999da2; }
+/* Shadows on the floor */
+.base .shade { left: -170em; top: -50em; width: 440em; height: 230em; transform: translateZ(-231.8em); background: radial-gradient(50% 50%, rgba(19, 19, 20, .5), rgba(19, 19, 20, .38) 50%, transparent); }
+.base .foot { left: calc(var(--x) - 10em); top: calc(var(--y) - 25em); width: 40em; height: 36em; transform: translateZ(-231.6em); background: radial-gradient(50% 50%, rgba(13, 13, 13, .6), rgba(13, 13, 13, .25) 50%, transparent); }
+/* Up close these are out of the picture */
+.mac.sharp :is(.floor, .edge, .apron, .leg, .side, .drawers, .drawers + u, .shade, .foot) { display: none; }
+.steam { position: absolute; left: var(--x); top: var(--y); width: 18em; height: 44em; margin: -44em 0 0 -9em; transform-origin: 50% 100%; transform: rotateX(-90deg) rotateY(calc(var(--turn) * -1)) rotateX(var(--tilt)) translateZ(27em); }
+.base .steam img { inset: auto; left: 2em; bottom: 13.500em; width: 13em; height: 28em; transform-origin: 50% 100%; opacity: 0; animation: steam 7.500s linear infinite; } .base .steam img + img { left: 4.500em; animation-delay: -2.500s; } .base .steam img + img + img { left: .5em; animation-delay: -5s; }
+@keyframes steam { 0% { opacity: 0; transform: translateY(5em) scale(.8, .55); } 25% { opacity: .85; } 60% { opacity: .55; } 100% { opacity: 0; transform: translateY(-5em) scale(1.35, 1.1); } }
+.held .steam img { animation-play-state: paused; }
+/* Things that stand on the table: flat pictures turned to the camera. --x and --y are the spot, --s the size. */
+.base .thing { inset: auto; left: var(--x); top: var(--y); width: var(--s); height: auto; margin: calc(var(--s) * var(--h) * -1) 0 0 calc(var(--s) * var(--w) * -1); transform-origin: calc(var(--w) * 100%) var(--o); transform: rotateX(-90deg) rotateY(calc(var(--turn) * -1)) rotateX(var(--tilt)) translateZ(calc(var(--s) * .62)); }
+/* The desktop */
+.screen { position: relative; display: flex; flex-direction: column; aspect-ratio: 16 / 10; border-radius: 1.7em 1.7em .4em .4em; overflow: hidden; background: #2a5c8f url(assets/wallpaper.svg) center / cover; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: #f2f3f5; }
+.bar { position: relative; display: flex; justify-content: space-between; align-items: center; height: 2.8em; padding: 0 1.6em; flex: none; z-index: 5; background: rgba(10, 25, 50, .22); }
+.bar div { display: flex; align-items: center; gap: 1.7em; } .bar span, .bar b { font-size: 1.3em; line-height: 1; white-space: pre; } .bar b { font-weight: 700; } .bar span { font-weight: 500; } .bar svg { height: 1.25em; width: auto; } .bar .apple { height: 1.55em; margin-top: -.15em; }
+.bar::after { content: ""; position: absolute; left: 50%; top: 0; width: 13em; height: 2.3em; margin-left: -6.5em; background: #0b0b0c; border-radius: 0 0 .9em .9em; }
+.space { flex: 1; padding: 1.6em 1.7em 0; display: grid; grid-template: repeat(3, calc(var(--u) * 164)) / repeat(6, calc(var(--u) * 164)); gap: calc(var(--u) * 16); }
+.files { position: absolute; right: 1em; top: 4.600em; width: 8em; display: grid; gap: 1.8em; }
+.mac-icon { display: block; background: url(assets/mac-icons.svg) calc(var(--i) * 100% / 12) 0 / 1300% 100%; }
+.files span { display: grid; justify-items: center; gap: .5em; } .files .mac-icon { width: 5.2em; height: 5.2em; filter: drop-shadow(0 .15em .25em rgba(10, 20, 40, .35)); } .files b { font-size: 1.15em; line-height: 1.2; font-weight: 600; color: #fff; text-shadow: 0 0 .3em rgba(20, 24, 40, .9), 0 1px 2px rgba(20, 24, 40, .8); }
+.dock { position: absolute; bottom: .8em; left: 0; width: var(--v); display: flex; justify-content: center; z-index: 4; }
+.dock > div { display: flex; gap: .7em; padding: .7em .75em .85em; border-radius: 1.8em; background: rgba(225, 236, 248, .34); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22), 0 .4em 1.6em rgba(12, 12, 13, .25); }
+.dock i { position: relative; width: 4.4em; height: 4.4em; display: block; font-style: normal; filter: drop-shadow(0 .1em .2em rgba(10, 20, 40, .3)); }
+.dock hr { width: 1px; margin: .4em .1em; border: 0; background: rgba(255, 255, 255, .45); }
+.dock .running::after { content: ""; position: absolute; left: 50%; bottom: -.6em; width: .4em; height: .4em; margin-left: -.2em; border-radius: 50%; background: #fff; }
+.dock .hop { animation: hop .7s var(--ease); } @keyframes hop { 40% { transform: translateY(-1.6em); } }
+.dock img { max-width: none; width: 118%; height: 118%; margin: -9%; }
+/* The story on the screen: the app window, the right-click menu, the widget gallery and the pointer */
+.win { position: absolute; z-index: 3; left: calc((var(--v) - var(--ww)) / 2); --ww: 73em; top: 3.8em; width: var(--ww); aspect-ratio: 2360 / 1560; border-radius: 1.5em; overflow: hidden; background: rgba(38, 48, 62, .8); box-shadow: 0 0 0 1px rgba(255, 255, 255, .2), 0 2em 5em rgba(0, 0, 0, .5); transform-origin: 62% 108%; transition: transform .5s var(--ease), opacity .35s; }
+.win img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .3s; } .win img:not(.on) { opacity: 0; }
+.win b { position: absolute; top: 1.3em; width: 1.05em; height: 1.05em; border-radius: 50%; background: #ff5f57; left: 1.3em; } .win b + b { left: 3em; background: #febc2e; } .win b + b + b { left: 4.700em; background: #28c840; }
+.win.off { opacity: 0; transform: scale(.12); pointer-events: none; }
+.menu { position: absolute; z-index: 5; left: calc(var(--v) * .4); top: 17em; width: 21em; padding: .6em; border-radius: 1em; background: rgba(42, 46, 54, .96); box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 1em 3em rgba(0, 0, 0, .45); transition: opacity .15s; }
+.menu span { display: block; font-size: 1.45em; line-height: 1; padding: .5em .7em; border-radius: .45em; } .menu .hot { background: #2f7cf6; color: #fff; } .menu hr { border: 0; border-top: 1px solid rgba(255, 255, 255, .16); margin: .5em .9em; }
+.gallery { position: absolute; z-index: 4; left: 1.5em; width: calc(var(--v) - 3em); bottom: 1.2em; height: 34em; border-radius: 1.8em; display: flex; background: #22262e; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 -1em 4em rgba(0, 0, 0, .4); transition: transform .6s var(--ease); }
+.gallery.off { transform: translateY(112%); visibility: hidden; transition: transform .6s var(--ease), visibility 0s .6s; } .menu.off, .cursor.off { opacity: 0; }
+.find { width: 24em; padding: 1.8em 1.6em; border-right: 1px solid rgba(255, 255, 255, .12); flex: none; } .find p { font-size: 1.5em; line-height: 1; padding: .6em .8em; min-height: 2.2em; border-radius: .55em; background: rgba(255, 255, 255, .1); box-shadow: 0 0 0 2px #2f7cf6; }
+.find div { display: flex; align-items: center; gap: 1em; margin-top: 1.4em; padding: .9em; border-radius: 1em; background: rgba(255, 255, 255, .14); transition: opacity .3s; } .find img { width: 3.6em; } .find b { font-size: 1.5em; font-weight: 600; } .find .off { opacity: 0; }
+.sizes { flex: 1; min-width: 0; padding: 1.8em 2.2em; transition: opacity .3s; } .sizes.off { opacity: 0; } .sizes > b { display: block; font-size: 1.8em; line-height: 1.2; } .sizes > p { font-size: 1.35em; line-height: 1.4; color: #c3c7ce; }
+.sizes > div { display: flex; align-items: center; justify-content: space-between; gap: 1.6em; height: 22em; } .sizes span { font-size: 1em; text-align: center; } .sizes small { display: block; font-size: 1.25em; line-height: 1; margin-top: .9em; color: #e4e6ea; }
+/* The small copies of the widget in the gallery */
+.mini { position: relative; display: grid; gap: .5em; padding: .7em; border-radius: 1.3em; overflow: hidden; background: linear-gradient(#111b28, #1d2d3d); box-shadow: 0 0 0 1px rgba(255, 255, 255, .2); width: 8.500em; height: 8.500em; grid-template-rows: 1fr auto auto; }
+.mini::before { content: ""; border-radius: .7em; background: var(--steel) url(assets/startups.svg) center / cover; } .mini i { height: .5em; border-radius: 1em; background: rgba(255, 255, 255, .8); } .mini i + i { width: 70%; background: rgba(255, 255, 255, .4); }
+.mini.m, .mini.x { grid-template: 1fr .5em .5em 1fr / 1fr 1fr; } .mini.m::before, .mini.x::before { grid-row: 1 / 5; } .mini.m i, .mini.x i { grid-column: 2; grid-row: 2; } .mini.m i + i, .mini.x i + i { grid-row: 3; }
+.mini.m { width: 15em; height: 7.500em; } .mini.l { width: 12em; height: 12.500em; } .mini.x { width: 20em; height: 10em; }
+.ghost { position: absolute; z-index: 5; left: 0; top: 0; margin: 0; pointer-events: none; transition: all .95s var(--ease); }
+.cursor { position: absolute; z-index: 7; left: 0; top: 0; width: 2.200em; pointer-events: none; transition: transform .9s cubic-bezier(.4, 0, .2, 1), opacity .3s; filter: drop-shadow(0 .15em .2em rgba(0, 0, 0, .5)); }
+.cursor svg { display: block; width: 100%; transition: transform .12s; transform-origin: 0 0; } .cursor.press svg { transform: scale(.8); }
+.stage .wrap { position: relative; }
+
+/* Widget: the sizes are the real widget's own, in points. --u is one point, --f enlarges only the words. */
+/* The four sizes. Small and medium have no title bar; their topic buttons are at the bottom. */
+.widget { --soft: rgba(255, 255, 255, .72); --rule: rgba(255, 255, 255, .2); color: #f0f1f3; transition: opacity .4s; position: relative; z-index: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: calc(var(--u) * 23); background: linear-gradient(rgba(13, 21, 32, .9), rgba(20, 32, 45, .9)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 calc(var(--u) * 6) calc(var(--u) * 20) rgba(0, 10, 25, .3); }
+.widget.m { grid-area: 1 / 1 / 2 / 3; } .widget.s { grid-area: 1 / 3 / 2 / 4; } .widget.l { grid-area: 1 / 5 / 3 / 7; } .widget.x { grid-area: 2 / 1 / 4 / 5; }
+.widget.x { gap: calc(var(--u) * 12); padding: calc(var(--u) * 17); } .widget.l { gap: calc(var(--u) * 10); padding: calc(var(--u) * 15) calc(var(--u) * 16); } .widget:is(.s, .m) { padding: calc(var(--u) * 14); }
+.widget.off { opacity: 0; visibility: hidden; }
+.whead { display: flex; justify-content: space-between; align-items: center; gap: calc(var(--u) * 8); height: calc(var(--u) * 22); flex: none; white-space: nowrap; }
+.whead b { font-size: calc(var(--u) * 15 * var(--f)); font-weight: 700; } .whead span { color: #d5d8dc; font-size: calc(var(--u) * 11 * var(--f)); font-weight: 500; margin-left: calc(var(--u) * 5); }
+.cats { display: flex; gap: calc(var(--u) * 6); }
+.widget:not(.x) .cats button { width: calc(var(--u) * 22); padding: 0; } .widget:not(.x) .cats em { display: none; }
+.cats button { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 4); height: calc(var(--u) * 22); padding: 0 calc(var(--u) * 9); border-radius: calc(var(--u) * 11); font-family: inherit; font-size: calc(var(--u) * 11); line-height: 1; font-weight: 600; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .38); color: #e6e8eb; transition: background .2s, color .2s; }
+.cats button[aria-pressed=true] { background: #56636f; color: #fff; box-shadow: none; }
+.cats button:hover { box-shadow: inset 0 0 0 1.5px #fff; } .cats button[aria-pressed=true]:hover { background: #6b7985; }
+.widget :focus-visible { outline-color: #fff; }
+.cats svg { width: calc(var(--u) * 11); height: calc(var(--u) * 11); } .cats em { font-style: normal; }
+.wbody { flex: 1; min-height: 0; } .x .wbody { display: grid; grid-template-columns: calc(var(--u) * 350) minmax(0, 1fr); gap: calc(var(--u) * 24); }
+.l .wbody, .l .wbody > div, .s .wbody, .s .wbody > div { display: flex; flex-direction: column; min-height: 0; } .l .wbody > div, .s .wbody > div { flex: 1; }
+.widget:is(.s, .m) :is(.whead > div:first-child, .wlist) { display: none; } .widget:is(.s, .m) .whead { position: absolute; bottom: calc(var(--u) * 14); }
+.m .whead { left: calc(var(--u) * 164); } .s .wbody { margin-bottom: calc(var(--u) * 28); } .s .cats { gap: calc(var(--u) * 6.5); }
+.pic { position: relative; border-radius: calc(var(--u) * 12); overflow: hidden; height: calc(var(--u) * 172); background: #24323f; }
+.pic img { width: 100%; height: 100%; object-fit: cover; }
+/* The whole edge of the picture can be clicked, not only the circle */
+.pic button { position: absolute; top: 0; bottom: 0; width: calc(var(--u) * 44); display: flex; align-items: center; padding: 0 calc(var(--u) * 6); color: #fff; }
+.pic button svg { width: calc(var(--u) * 22); height: calc(var(--u) * 22); padding: calc(var(--u) * 5.500); border-radius: 50%; background: rgba(70, 70, 76, .82); transition: background .2s; } .pic button:hover svg { background: #0e0e10; }
+.prev { left: 0; } .next { right: 0; justify-content: flex-end; }
+.dots { position: absolute; left: 50%; bottom: calc(var(--u) * 5); transform: translateX(-50%); display: flex; gap: calc(var(--u) * 4); padding: calc(var(--u) * 3.500) calc(var(--u) * 5.500); border-radius: calc(var(--u) * 6); background: rgba(15, 15, 17, .45); }
+.dots i { width: calc(var(--u) * 5); height: calc(var(--u) * 5); border-radius: 50%; background: rgba(255, 255, 255, .5); } .dots .on { background: #fff; }
+.dots[hidden], .pic button[hidden] { display: none; }
+.widget a { text-decoration: none; } .widget a:hover { text-decoration: underline; }
+.wmeta { margin-top: calc(var(--u) * 9); font-size: calc(var(--u) * 11 * var(--f)); line-height: 1.25; min-height: 1.25em; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .widget p b { font-weight: 600; color: #f0f1f3; }
+.wtitle, .wsum { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.wtitle { font-size: calc(var(--u) * 16.5 * var(--f)); line-height: 1.2; font-weight: 600; margin-top: calc(var(--u) * 1); }
+.l .wtitle { font-size: calc(var(--u) * 14 * var(--f)); } .m .wtitle { font-size: calc(var(--u) * 13 * var(--f)); -webkit-line-clamp: 3; } .s .wtitle { font-size: calc(var(--u) * 12 * var(--f)); margin-top: calc(var(--u) * 6); }
+.wsum { font-size: calc(var(--u) * 12.5 * var(--f)); line-height: 1.27; color: var(--soft); margin-top: calc(var(--u) * 2); }
+.l .wsum { font-size: calc(var(--u) * 11.5 * var(--f)); } .m .wsum { font-size: calc(var(--u) * 11 * var(--f)); } .s :is(.wmeta, .wsum) { display: none; }
+.l .pic, .s .pic { flex: 1; min-height: 0; height: auto; } .m .pic { position: absolute; left: calc(var(--u) * 14); top: calc(var(--u) * 14); width: calc(var(--u) * 136); height: calc(var(--u) * 136); } .m .wlive { margin-left: calc(var(--u) * 150); } .m .wmeta { margin: 0; }
+.wlist { list-style: none; padding: 0; min-width: 0; } .x .wlist { display: grid; grid-template-rows: repeat(5, 1fr); }
+.wlist li { display: flex; align-items: center; gap: calc(var(--u) * 10); min-width: 0; border-top: 1px solid var(--rule); }
+.x .wlist li:first-child { border-color: transparent; }
+.l .wlist { margin-top: calc(var(--u) * 7); } .l .wlist li { height: calc(var(--u) * 41); } .l .wlist li:nth-child(n+3) { display: none; }
+.wlist i { width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: calc(var(--u) * 7); flex: none; display: grid; place-items: center; background: #f4f5f6; color: #3a3d42; font-size: calc(var(--u) * 13 * var(--f)); line-height: 1; font-weight: 700; font-style: normal; }
+.wlist div { min-width: 0; flex: 1; }
+.wlist a, .wlist p { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wlist a { font-size: calc(var(--u) * 12.500 * var(--f)); line-height: 1.3; font-weight: 600; }
+.wlist p { font-size: calc(var(--u) * 11 * var(--f)); line-height: 1.35; color: var(--soft); }
+.band { position: relative; z-index: 1; background: var(--paper); border-top: 1px solid var(--ink); padding: 24px var(--edge); }
+.band .note { max-width: 40em; margin: 22px auto 0; text-align: center; text-wrap: balance; }
+.story-steps { list-style: none; padding: 0; margin: 0 auto; max-width: 1248px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 28px; }
+.story-steps button { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; height: 100%; padding: 14px 0 6px; text-align: left; border-top: 4px solid var(--line); font: inherit; color: inherit; transition: border-color .3s; } .story-steps button:hover { border-color: var(--ink); } .story-steps [aria-current] { border-color: var(--blue); }
+.story-steps b { display: block; font: 700 1.12rem/1.3 var(--sans); } .story-steps span { display: block; margin-top: 4px; font-size: 1.02rem; line-height: 1.45; }
+.film { display: flex; gap: 6px 22px; font: 600 1rem/1.3 var(--sans); } .film button { font: inherit; padding: 6px 0; text-decoration: underline; text-underline-offset: .22em; } .film button:hover { text-decoration-thickness: 2px; }
+html:not(.js) .film { display: none; }
+
+/* Install: two notes pinned to the wall */
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 44px clamp(24px, 3.4vw, 48px); padding-top: 14px; }
+.note-card { position: relative; padding: clamp(46px, 4.4vw, 60px) clamp(22px, 3vw, 44px) clamp(24px, 2.8vw, 38px); background: linear-gradient(170deg, rgba(255, 255, 255, .3), transparent 45%, rgba(0, 0, 0, .05)), #c3d2dc; box-shadow: 0 1px 2px rgba(27, 28, 29, .35), 0 16px 26px rgba(27, 28, 29, .2); }
+.note-card + .note-card { background-color: #fafaf9; }
+.note-card > img { position: absolute; top: -30px; left: 50%; width: 84px; margin-left: -35px; }
+.note-card .btn { margin: 14px 0 10px; } .note-card .small { color: #3b4147; }
+.note-card ol.steps li { border-color: rgba(21, 21, 22, .24); }
+ol.steps { padding: 0; margin-top: 24px; list-style: none; counter-reset: s; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 38px 1fr; padding: 12px 0; border-top: 1px solid var(--line); }
+ol.steps li::before { content: counter(s); font: 900 1.5rem/1.15 var(--sans); font-stretch: 62%; }
+
+/* Questions */
+.qa { display: grid; grid-template-columns: 4fr 8fr; gap: 32px clamp(28px, 5vw, 80px); }
+details { border-top: 1px solid var(--line); } details:first-child { border-top: 0; }
+summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 20px; align-items: center; padding: 17px 0; font: 700 1.2rem/1.25 var(--sans); }
+details:first-child summary { padding-top: 4px; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; width: 14px; height: 14px; flex: none; margin-right: 4px; background: linear-gradient(var(--ink) 0 0) center / 100% 2.5px no-repeat, linear-gradient(var(--ink) 0 0) center / 2.5px 100% no-repeat; transition: transform .3s var(--ease); }
+details[open] summary::after { transform: rotate(45deg); }
+summary:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .18em; }
+details p { padding: 0 44px 22px 0; max-width: 40em; }
+
+/* Makers, then the foot of the wall and the floor */
+.makers { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px clamp(28px, 5vw, 72px); padding-top: 30px; border-top: 1px solid var(--line); }
+.makers .head { font-size: clamp(2.3rem, 4.6vw, 4rem); } .makers a { font: 600 1rem/1.3 var(--sans); }
+#questions { padding-bottom: clamp(40px, 5vw, 72px); } #makers { padding-bottom: clamp(48px, 6vw, 84px); }
+footer { border-top: 22px solid #f7fafc; box-shadow: inset 0 1px 0 #9ca0a5, inset 0 14px 22px -8px #000, 0 -1px 0 #b0b2b3; background: #1b1c1c; color: var(--paper); padding: 40px 0 44px; }
+footer .wrap { display: flex; justify-content: space-between; gap: 18px 40px; flex-wrap: wrap; }
+footer .small { color: #c6c8ca; max-width: 36em; }
+footer nav { display: flex; gap: 10px 24px; flex-wrap: wrap; font: 600 .95rem/1.4 var(--sans); }
+footer :focus-visible { outline-color: var(--steel); box-shadow: none; }
+
+/* On smaller pages the camera goes closer to the widgets on the left */
+@media (max-width: 1180px) { .desk { --m0: calc(100vw / 146); } .mac { --wide: -50; --close: -72.5; --away: .29; } }
+@media (max-width: 1000px) { .mac { --z: 2.26; --close: -73.5; } .mac.sharp .base { display: none; } }
+@media (max-width: 960px) {
+  .mast nav a:not(.keep) { display: none; }
+  .hero, .app, .own, .qa { grid-template-columns: minmax(0, 1fr); }
+
+}
+@media (max-width: 600px) {
+  body { font-size: 18px; }
+  .paper, .two { grid-template-columns: minmax(0, 1fr); }
+  .get .btn { width: 100%; justify-content: center; }
+  .paper { min-height: 1090px; }
+  .paper > div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); margin-top: 20px; padding-top: 20px; }
+
+
+  .makers .small { width: 100%; }
+  .story-steps { grid-template-columns: 1fr 1fr; gap: 20px 20px; }
+  /* On a phone the whole Mac is small; up close, its right side runs off the page. */
+  .desk { --m0: calc(100vw / 112); }
+  .mac { --turn: 0deg; --z: 3.8; --close: -64.4; --away: .245; } .cursor { width: 4em; } .near .cursor { width: 1.7em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .js .lid { transform: rotateX(26deg); }
+  * { transition: none !important; animation: none !important; }
+  .base .steam img { opacity: .5; }
+}
 </style>
 </head>
 <body>
-<main>
-  <h1>Eosyn</h1>
-  <div class="sub" id="sub">Loading…</div>
-  <div class="chips" id="chips"></div>
-  <div id="list"></div>
+<script>document.documentElement.classList.add("js")</script>
+<a class="skip" href="#main">Skip to the page</a>
+
+<main id="main">
+  <section id="home" class="stage">
+    <div class="wrap">
+      <header class="mast">
+        <a class="brand" href="./"><img src="assets/icon.png" alt="" width="42" height="42">Eosyn</a>
+        <nav aria-label="Main"><a href="#how">How it works</a><a href="#today">Today's stories</a><a href="#questions">Questions</a><a class="btn main keep" href="#download">Install</a></nav>
+      </header>
+      <div class="hero">
+        <h1>AI news, right on your desktop</h1>
+        <div>
+          <p>Eosyn is a free app for Mac and Windows. It collects AI news from 30 trusted sources, with short summaries. On a Mac, it also has a desktop widget.</p>
+          <div class="get"><a class="btn" data-os="mac" href="https://github.com/yaheshmaheshwaran/Eosyn/releases/latest/download/Eosyn-macOS.dmg"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.050 12.540c-.03-2.850 2.330-4.220 2.430-4.280-1.320-1.940-3.380-2.200-4.120-2.230-1.750-.18-3.420 1.030-4.310 1.030-.89 0-2.260-1-3.710-.98-1.910.03-3.670 1.110-4.650 2.820-1.980 3.440-.51 8.530 1.420 11.320.95 1.370 2.080 2.900 3.560 2.850 1.430-.06 1.970-.92 3.690-.92 1.730 0 2.210.92 3.720.89 1.540-.03 2.510-1.390 3.450-2.770 1.090-1.590 1.540-3.130 1.560-3.210-.03-.01-3-1.150-3.040-4.520zM14.220 4.170c.79-.95 1.320-2.280 1.170-3.600-1.130.05-2.510.76-3.320 1.700-.73.84-1.370 2.190-1.200 3.480 1.270.1 2.560-.64 3.350-1.580z"/></svg>Download for Mac</a><a class="btn" data-os="win" href="https://github.com/yaheshmaheshwaran/Eosyn/releases/latest/download/Eosyn-Windows.zip"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 2h9.500v9.500H2zM12.500 2H22v9.500h-9.500zM2 12.500h9.500V22H2zM12.500 12.500H22V22h-9.500z"/></svg>Download for Windows</a></div>
+          <div class="film"><button id="play" type="button">Pause video</button><button id="cam" type="button">Look closer</button></div>
+        </div>
+      </div>
+      <div class="desk"><div class="mac far" id="mac"><u class="floor"></u><div class="scene">
+      <div class="base" aria-hidden="true"><i style="--n:10"></i><i style="--n:9"></i><i style="--n:8"></i><i style="--n:7"></i><i style="--n:6"></i><i style="--n:5"></i><i style="--n:4"></i><i style="--n:3"></i><i style="--n:2"></i><i style="--n:1"></i><img class="table" src="assets/table.webp" alt=""><u class="edge"></u><u class="shade"></u><u class="foot" style="--x:-134em;--y:-23em"></u><u class="foot" style="--x:-134em;--y:139em"></u><u class="foot" style="--x:218em;--y:-23em"></u><u class="foot" style="--x:218em;--y:139em"></u><u class="side back" style="--x:-118em;--y:-23em"></u><u class="leg back" style="--x:-134em;--y:-23em"></u><u class="side back" style="--x:218em;--y:-23em"></u><u class="leg back" style="--x:218em;--y:-23em"></u><u class="side" style="--x:-118em;--y:139em"></u><u class="leg" style="--x:-134em;--y:139em"></u><u class="side" style="--x:218em;--y:139em"></u><u class="leg" style="--x:218em;--y:139em"></u><u class="apron"></u><u class="drawers"></u><u></u><img src="assets/deck.webp" alt=""><img src="assets/caps.webp" alt="" style="--n:1.5"><img src="assets/keys.webp" alt="" style="--n:3"><img class="thing" src="assets/pin.webp" alt="" style="--x:-12.6em;--y:45.5em;--s:9em;--w:.4167;--h:.6373;--o:67.65%"><img class="thing" src="assets/pin-dark.webp" alt="" style="--x:-8.8em;--y:67.8em;--s:9em;--w:.4167;--h:.6373;--o:67.65%"><img class="thing" src="assets/pin.webp" alt="" style="--x:113.4em;--y:76.6em;--s:9em;--w:.4167;--h:.6373;--o:67.65%"><img class="thing" src="assets/mug.webp" alt="" style="--x:113em;--y:6em;--s:41em;--w:.3608;--h:.5464;--o:69.74%"><span class="steam" style="--x:113em;--y:6em"><img src="assets/steam-1.webp" alt=""><img src="assets/steam-2.webp" alt=""><img src="assets/steam-3.webp" alt=""></span></div>
+      <div class="lid"><i style="--n:5"></i><i style="--n:4"></i><i style="--n:3"></i><i style="--n:2"></i><i style="--n:1"></i><div class="screen">
+      <div class="bar" aria-hidden="true"><div><svg class="apple" viewBox="2 0 20 24" fill="currentColor"><path d="M17.050 12.540c-.03-2.850 2.330-4.220 2.430-4.280-1.320-1.940-3.380-2.200-4.120-2.230-1.750-.18-3.420 1.030-4.310 1.030-.89 0-2.260-1-3.710-.98-1.910.03-3.670 1.110-4.650 2.820-1.980 3.440-.51 8.530 1.420 11.320.95 1.370 2.080 2.900 3.560 2.850 1.430-.06 1.970-.92 3.690-.92 1.730 0 2.210.92 3.720.89 1.540-.03 2.510-1.390 3.450-2.770 1.090-1.590 1.540-3.130 1.560-3.210-.03-.01-3-1.150-3.040-4.520zM14.220 4.170c.79-.95 1.320-2.280 1.170-3.600-1.130.05-2.510.76-3.320 1.700-.73.84-1.370 2.190-1.200 3.480 1.270.1 2.560-.64 3.350-1.580z"/></svg><b id="front">Finder</b><span class="far">File</span><span class="far">Edit</span><span class="far">View</span><span class="far">Go</span><span class="far">Window</span><span class="far">Help</span></div><div><svg viewBox="0 0 28 13"><rect x=".6" y=".6" width="23" height="11.800" rx="3.400" fill="none" stroke="currentColor" opacity=".55"/><rect x="2.300" y="2.300" width="16" height="8.400" rx="1.900" fill="currentColor"/><path d="M25.200 4.500v4c1-.3 1.600-1.100 1.600-2s-.6-1.700-1.600-2z" fill="currentColor" opacity=".55"/></svg><svg viewBox="0 0 18 13" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round"><path d="M1.500 4.700a10.600 10.600 0 0 1 15 0M4.300 7.600a6.600 6.600 0 0 1 9.400 0"/><circle cx="9" cy="10.900" r=".8" fill="currentColor"/></svg><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"><circle cx="6" cy="6" r="4.600"/><path d="m9.500 9.500 3.300 3.300"/></svg><svg viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.500"><rect x=".9" y=".9" width="16.200" height="5" rx="2.500"/><rect x=".9" y="8.100" width="16.200" height="5" rx="2.500"/><circle cx="4" cy="3.400" r="1.300" fill="currentColor"/><circle cx="14" cy="10.600" r="1.300" fill="currentColor"/></svg><span id="clock"></span></div></div>
+      <div class="space"><div class="widget x" role="group">
+        <div class="whead"><div><b>Today in AI</b><span class="wnew"></span></div><div class="cats"></div></div>
+        <div class="wbody">
+          <div>
+            <div class="pic"><img class="wpic" src="assets/updates.svg" alt="">
+              <button class="prev" aria-label="Previous story"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button>
+              <button class="next" aria-label="Next story"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
+              <div class="dots" aria-hidden="true"></div>
+            </div>
+            <div class="wlive"><p class="wmeta"></p><p class="wtitle">Loading today's stories…</p><p class="wsum"></p></div>
+          </div>
+          <ul class="wlist"></ul>
+        </div>
+      </div>
+      </div>
+      <div class="files" aria-hidden="true"><span><i class="mac-icon" style="--i:11"></i><b>Projects</b></span><span><i class="mac-icon" style="--i:11"></i><b>Photos</b></span><span><i class="mac-icon" style="--i:12"></i><b>Notes</b></span></div>
+      <div class="dock" aria-hidden="true"><div><i class="mac-icon running" style="--i:0"></i><i class="mac-icon" style="--i:1"></i><i class="mac-icon" style="--i:2"></i><i class="mac-icon" style="--i:3"></i><i class="mac-icon" style="--i:4"></i><i class="mac-icon" style="--i:5"><svg viewBox="0 0 100 100"><text id="dday" x="50" y="82" text-anchor="middle" font-size="50" font-weight="400" fill="#1d1d1f">1</text></svg></i><i class="mac-icon" style="--i:6"></i><i class="mac-icon" style="--i:7"></i><i class="mac-icon" style="--i:8"></i><i class="mac-icon" style="--i:9"></i><i id="icon"><img src="assets/icon.png" alt=""></i><hr><i class="mac-icon" style="--i:10"></i></div></div>
+      <div class="win off" id="win" aria-hidden="true"><img class="on" src="assets/app-home.webp" alt=""><img src="assets/app-podcasts.webp" alt=""><img src="assets/app-more.webp" alt=""><b id="shut"></b><b></b><b></b></div>
+      <div class="menu off" id="menu" aria-hidden="true"><span>New Folder</span><hr><span>Get Info</span><span>Change Wallpaper…</span><span id="edit">Edit Widgets…</span><hr><span>Show View Options</span></div>
+      <div class="gallery off" id="gallery" aria-hidden="true"><div class="find"><p id="typed"></p><div class="off" id="found"><img src="assets/icon.png" alt=""><b>Eosyn</b></div></div><div class="sizes off" id="sizes"><b>Eosyn AI News</b><p>Daily AI news from trusted sources.</p><div><span><i class="mini"><i></i><i></i></i><small>Small</small></span><span><i class="mini m"><i></i><i></i></i><small>Medium</small></span><span><i class="mini l"><i></i><i></i></i><small>Large</small></span><span><i class="mini x"><i></i><i></i></i><small>Extra large</small></span></div></div></div>
+      <div class="cursor off" id="cursor" aria-hidden="true"><svg viewBox="0 0 20 28"><path d="M2 2v20l5-4.500 3.300 7.800 3.700-1.600-3.300-7.600H17z" fill="#111" stroke="#fff" stroke-width="1.800" stroke-linejoin="round"/></svg></div>
+      </div></div>
+      </div></div>
+    </div></div>
+    <div class="band">
+      <ol class="story-steps" id="steps">
+        <li><button type="button"><b>1. Open Eosyn</b><span>Read today's news and choose your topics.</span></button></li>
+        <li><button type="button"><b>2. Close it</b><span>You're back on your desktop.</span></button></li>
+        <li><button type="button"><b>3. Add the widget</b><span>Right-click the desktop, choose Edit Widgets, search for Eosyn and drag out the sizes you like.</span></button></li>
+        <li><button type="button"><b>4. Read on your desktop</b><span>Try it here: click the arrows and topics on the Mac.</span></button></li>
+      </ol>
+      <p class="note">The widget comes in four sizes: small, medium, large and extra large. It needs macOS 14 or later.</p>
+    </div>
+  </section>
+
+  <section id="how" class="wrap pad">
+    <div class="top"><h2>How Eosyn works</h2></div>
+    <div class="app">
+      <ol class="how">
+        <li><h3>Eosyn collects the news</h3><p>Every 3 hours it checks 30 trusted sources, such as OpenAI, Google DeepMind, WIRED and TechCrunch.</p></li>
+        <li><h3>You choose your topics</h3><p>Switch these on or off: AI updates, industry leaders, new models, startups and podcasts.</p></li>
+        <li><h3>You read the short version</h3><p>Each story starts with a few lines. Click Show more for details, or open the original article.</p></li>
+      </ol>
+      <figure><div class="shot"><img src="assets/app.png" width="2360" height="1330" loading="lazy" alt="The Eosyn app: five category switches on the left, a lead story with a picture, and a column of short stories with Show more buttons"></div><figcaption class="small">The Eosyn app, shown with example stories.</figcaption></figure>
+    </div>
+    <div class="own"><h3>Optional: add your own AI</h3><p>Paste an API key from a service such as Gemini, Groq, OpenAI or Claude in Settings. When you click Show more, your AI reads the article and writes a fuller summary.</p></div>
+  </section>
+
+  <section id="today" class="wood">
+    <div class="wrap pad"><div class="sheet">
+      <h2>Today's AI news</h2>
+      <div class="dates"><span id="date">Daily edition</span><span>Real stories from the app</span><span id="updated">New stories every 3 hours</span></div>
+      <div class="paper" id="paper"><p>Loading today's stories…</p></div>
+      <a class="more" href="preview/">Read all of today's stories</a>
+    </div></div>
+  </section>
+
+  <section id="download" class="wrap pad">
+    <div class="top"><h2>Install Eosyn</h2><p>Your computer shows a warning the first time, because Eosyn doesn't have a paid developer signature yet. These steps show you how to open it.</p></div>
+    <div class="two">
+      <div class="note-card"><img src="assets/pin-dark.webp" alt=""><h3>On a Mac</h3><a class="btn main" href="https://github.com/yaheshmaheshwaran/Eosyn/releases/latest/download/Eosyn-macOS.dmg"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.050 12.540c-.03-2.850 2.330-4.220 2.430-4.280-1.320-1.940-3.380-2.200-4.120-2.230-1.750-.18-3.420 1.030-4.310 1.030-.89 0-2.260-1-3.710-.98-1.910.03-3.670 1.110-4.650 2.820-1.980 3.440-.51 8.530 1.420 11.320.95 1.370 2.080 2.900 3.560 2.850 1.430-.06 1.970-.92 3.690-.92 1.730 0 2.210.92 3.720.89 1.540-.03 2.510-1.390 3.450-2.770 1.090-1.590 1.540-3.130 1.560-3.210-.03-.01-3-1.150-3.040-4.520zM14.220 4.170c.79-.95 1.320-2.280 1.170-3.600-1.130.05-2.510.76-3.320 1.700-.73.84-1.370 2.190-1.200 3.480 1.270.1 2.560-.64 3.350-1.580z"/></svg>Download for Mac</a><p class="small">macOS 12 or later. The widget needs macOS 14.</p><ol class="steps"><li>Open the file and drag Eosyn to Applications.</li><li>Open Eosyn once. Your Mac will block it.</li><li>Go to System Settings, then Privacy &amp; Security, and click Open Anyway.</li></ol></div>
+      <div class="note-card"><img src="assets/pin.webp" alt=""><h3>On Windows</h3><a class="btn main" href="https://github.com/yaheshmaheshwaran/Eosyn/releases/latest/download/Eosyn-Windows.zip"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 2h9.500v9.500H2zM12.500 2H22v9.500h-9.500zM2 12.500h9.500V22H2zM12.500 12.500H22V22h-9.500z"/></svg>Download for Windows</a><p class="small">Windows 10 or later, 64-bit</p><ol class="steps"><li>Unzip the whole folder.</li><li>Open eosyn.exe.</li><li>In the blue window, click More info, then Run anyway.</li></ol></div>
+    </div>
+  </section>
+
+  <section id="questions" class="wrap">
+    <div class="qa"><h2>Questions</h2><div>
+        <details open><summary>Is Eosyn really free?</summary><p>Yes. Eosyn is free and open source, and you don't need an account. Adding your own AI key is optional, and some AI services charge you for using it.</p></details>
+        <details><summary>Why does my computer show a warning?</summary><p>Apple and Microsoft show it for apps without a paid developer certificate. You confirm once and it doesn't come back for that version. All of the code is on <a href="https://github.com/yaheshmaheshwaran/Eosyn">GitHub</a> for anyone to check.</p></details>
+        <details><summary>Is my AI key safe?</summary><p>Your key is encrypted on your computer and sent only to the AI service you choose. We never receive it. That service also receives the text of the stories you open.</p></details>
+        <details><summary>Which AI services can I use?</summary><p>Gemini, Groq, OpenAI, Claude, OpenRouter, Grok, DeepSeek and Mistral, or a model on your own computer through Ollama.</p></details>
+    </div></div>
+  </section>
+
+  <section id="makers" class="wrap">
+    <div class="makers"><p class="small">Made by</p><p class="head">Yahesh M</p><p class="head">Ritanya B</p><a href="https://github.com/yaheshmaheshwaran">Yahesh on GitHub</a></div>
+  </section>
 </main>
+
+<footer><div class="wrap">
+  <p class="small">Eosyn is released under the MIT License. Stories belong to their original publishers.</p>
+  <nav aria-label="More"><a href="https://github.com/yaheshmaheshwaran/Eosyn">Source code</a><a href="https://github.com/yaheshmaheshwaran/Eosyn/releases">All versions</a><a href="preview/">Read the news online</a></nav>
+</div></footer>
+
 <script>
-const state = { data: null, on: new Set() };
-try { const saved = JSON.parse(localStorage.getItem("eosyn.toggles") || "null"); if (saved) state.on = new Set(saved); } catch (e) {}
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+const icons = {
+  updates: '<path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="currentColor"/>',
+  leaders: '<circle cx="12" cy="8" r="4.200" fill="currentColor"/><path d="M4 21c0-5 3.500-7.500 8-7.500s8 2.500 8 7.500z" fill="currentColor"/>',
+  models: '<path d="M12 2.500 20.500 7v10L12 21.500 3.500 17V7zM3.500 7l8.500 4.700L20.500 7M12 11.700v9.800"/>',
+  startups: '<path d="M3 4v16h18M7 15l4-5 3.500 3L20 6M15.500 6H20v4.500"/>',
+  podcasts: '<rect x="8.500" y="2.500" width="7" height="12" rx="3.500" fill="currentColor"/><path d="M5 11.500a7 7 0 0 0 14 0M12 18.500V22"/>'
+};
+const short = { updates: "Updates", leaders: "Leaders", models: "Models", startups: "Startups", podcasts: "Podcasts" };
+// The least common topic of a story says most about it.
+const topic = (i, on) => ["leaders", "startups", "models", "podcasts", "updates"].find(c => i.categories.includes(c) && (!on || on.has(c))) || "updates";
+const art = c => `assets/${c}.svg`;
+const ago = iso => { const h = (Date.now() - new Date(iso)) / 36e5; return h < 1 ? Math.max(1, Math.round(h * 60)) + "m" : h < 48 ? Math.round(h) + "h" : Math.round(h / 24) + "d"; };
+const link = i => { const a = el("a", "", i.title); if (/^https?:\/\//.test(i.url)) { a.href = i.url; a.target = "_blank"; a.rel = "noopener"; } return a; };
 
-function ago(iso) {
-  const h = (Date.now() - new Date(iso)) / 36e5;
-  if (h < 1) return Math.max(1, Math.round(h * 60)) + "m ago";
-  if (h < 48) return Math.round(h) + "h ago";
-  return Math.round(h / 24) + "d ago";
+$("date").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const windows = /win/i.test(navigator.userAgentData?.platform || navigator.platform || "");
+document.querySelector(`.get [data-os=${windows ? "win" : "mac"}]`).classList.add("main");
+
+// The Mac opens when part of it is in view.
+new IntersectionObserver((all, o) => all.forEach(e => { if (e.isIntersecting) { e.target.classList.add("open"); o.disconnect(); } }), { threshold: .25 }).observe($("mac"));
+const tick = () => { const d = new Date(); $("dday").textContent = d.getDate(); $("clock").textContent = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "") + "  " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
+tick(); setInterval(tick, 10000);
+
+function story(i, big) {
+  const box = el("article", big ? "story big" : "story"), h = el("h3");
+  if (big) { const p = el("img"); p.src = art(topic(i)); p.alt = ""; box.append(p); }
+  h.append(link(i));
+  box.append(el("p", "small", `${i.source}, ${ago(i.published)} ago`), h);
+  if (i.summary) box.append(el("p", "sum", i.summary));
+  return box;
 }
-function esc(s) { const d = document.createElement("div"); d.textContent = s || ""; return d.innerHTML; }
 
-function render() {
-  const { data, on } = state;
-  const names = Object.fromEntries(data.categories.map(c => [c.id, c.name]));
-  document.getElementById("chips").innerHTML = data.categories.map(c =>
-    `<button class="chip ${on.has(c.id) ? "on" : ""}" data-id="${c.id}">${esc(c.name)}</button>`).join("");
-  const items = data.items.filter(i => i.categories.some(c => on.has(c)));
-  document.getElementById("list").innerHTML = items.length ? items.map(i => `
-    <div class="item"><div class="row">
-      ${i.logo ? `<img class="logo" src="${esc(i.logo)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : ""}
-      <div>
-      <div>${i.categories.filter(c => on.has(c)).map(c => `<span class="tag">${esc(names[c])}</span>`).join("")}</div>
-      <a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>
-      <div class="meta">${esc(i.source)} · ${ago(i.published)}${i.also_covered_by.length ? " · also covered by " + i.also_covered_by.length : ""}</div>
-      ${i.summary ? `<p class="sum">${esc(i.summary)}</p>` : ""}
-      ${i.details ? `<details class="sum"><summary>More details</summary>${i.details.split(/\n+/).map(t => `<p>${esc(t)}</p>`).join("")}</details>` : ""}
-    </div></div></div>`).join("") : `<div class="empty">Turn on a category above.</div>`;
+function paper(items) {
+  const picks = [items[0]];
+  for (const c of ["models", "podcasts", "startups"]) { const i = items.find(x => topic(x) === c && !picks.includes(x)); if (i) picks.push(i); }
+  for (const i of items) if (picks.length < 4 && !picks.includes(i)) picks.push(i);
+  const rest = el("div"); rest.append(...picks.slice(1).map(i => story(i)));
+  $("paper").replaceChildren(story(picks[0], true), rest);
 }
 
-document.getElementById("chips").addEventListener("click", e => {
-  const id = e.target.dataset && e.target.dataset.id; if (!id) return;
-  state.on.has(id) ? state.on.delete(id) : state.on.add(id);
-  try { localStorage.setItem("eosyn.toggles", JSON.stringify([...state.on])); } catch (e) {}
-  render();
+// The widget's four sizes are copies of the one in the page.
+const boxes = {};
+{
+  const x = document.querySelector(".widget"), names = { m: "medium", s: "small", l: "large", x: "extra large" };
+  for (const k in names) { const b = boxes[k] = k === "x" ? x : x.cloneNode(true); b.className = `widget ${k}`; b.setAttribute("aria-label", `Eosyn widget, ${names[k]}`); x.before(b); }
+}
+const part = (b, name) => b.querySelector("." + name);
+
+function widgets(items) {
+  // The topics are shared; each size turns its own pages. As in the app.
+  const on = new Set(Object.keys(short)), draws = [];
+  // Take turns between topics, so every switch changes something.
+  const mixed = [], rows = Object.keys(short).map(c => items.filter(i => topic(i) === c));
+  while (rows.some(r => r.length)) rows.forEach(r => r.length && mixed.push(r.shift()));
+  const visible = () => mixed.filter(i => i.categories.some(c => on.has(c)));
+  const shown = () => visible().slice(0, 7);
+  // Each size starts on a different story.
+  // Screen readers hear only the widget that is being used.
+  const speak = box => Object.values(boxes).forEach(b => b === box ? part(b, "wlive").setAttribute("aria-live", "polite") : part(b, "wlive").removeAttribute("aria-live"));
+  for (const box of Object.values(boxes)) {
+    let at = Math.min(["x", "m", "s", "l"].findIndex(k => boxes[k] === box), Math.max(0, shown().length - 1)); const $ = name => part(box, name);
+    for (const c in short) {
+      const b = el("button"); b.type = "button"; b.dataset.topic = c; b.setAttribute("aria-label", short[c]); b.title = short[c];
+      b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${icons[c]}</svg><em>${short[c]}</em>`;
+      b.onclick = () => { speak(box); on.has(c) ? on.delete(c) : on.add(c); draws.forEach(d => d(true)); };
+      $("cats").append(b);
+    }
+    const step = d => { const n = shown().length; if (n) { at = (at + d + n) % n; draw(); } };
+    $("prev").onclick = e => { if (e.isTrusted) speak(box); step(-1); }; $("next").onclick = e => { if (e.isTrusted) speak(box); step(1); };
+    const draw = first => {
+      if (first) at = 0;
+      const top = shown(), i = top[at], fresh = visible().filter(x => Date.now() - new Date(x.published) < 864e5).length;
+      box.querySelectorAll("[data-topic]").forEach(b => b.setAttribute("aria-pressed", on.has(b.dataset.topic)));
+      $("wnew").textContent = `${fresh} new`;
+      $("dots").replaceChildren(...top.map((_, n) => el("i", n === at ? "on" : "")));
+      $("dots").hidden = $("prev").hidden = $("next").hidden = top.length < 2;
+      if (!i) { $("wpic").src = art("updates"); $("wmeta").textContent = ""; $("wtitle").textContent = "All topics are off"; $("wsum").textContent = "Switch one on to see its stories."; $("wlist").replaceChildren(); return; }
+      $("wpic").src = art(topic(i, on)); $("wmeta").replaceChildren(el("b", "", i.source), ` ${ago(i.published)}`);
+      $("wtitle").replaceChildren(link(i)); $("wsum").textContent = i.summary;
+      $("wlist").replaceChildren(...[1, 2, 3, 4, 5].filter(n => n < top.length).map(n => {
+        const x = top[(at + n) % top.length], li = el("li"), p = el("i", "", x.source[0].toUpperCase()), d = el("div"); p.setAttribute("aria-hidden", "true");
+        const m = el("p"); m.append(el("b", "", x.source), ` ${ago(x.published)} · ${x.summary}`); d.append(link(x), m); li.append(p, d); return li;
+      }));
+    };
+    draws.push(draw); draw();
+  }
+}
+
+// The story on the Mac's screen, played like a short film: open the app, close it, add the widget, use it.
+{
+  const screen = document.querySelector(".screen"), all = Object.values(boxes), steps = [...$("steps").querySelectorAll("button")], shots = [...$("win").querySelectorAll("img")];
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let run = 0, playing = !still, inView = false, done = still;
+  const off = (e, yes) => e.classList.toggle("off", yes), shot = n => shots.forEach((s, k) => s.classList.toggle("on", k === n));
+  const label = () => { $("play").textContent = playing ? "Pause video" : done ? "Play again" : "Play video"; $("mac").classList.toggle("held", !playing && !done); };
+  // The camera moves by resizing the picture: "far" is the whole desk, "" the Mac, "near" its widgets. Up close, the Mac is then drawn at that size.
+  const look = view => {
+    const m = $("mac"), is = c => m.classList.contains(c); $("cam").textContent = view === "near" ? "See the whole desk" : "Look closer";
+    if (view === "near") { if (!is("near")) { m.classList.remove("far"); m.classList.add("near"); if (still) m.classList.add("sharp"); } return; }
+    if (is("near")) { m.style.transition = "none"; m.classList.remove("sharp"); m.offsetWidth; m.style.transition = ""; m.classList.remove("near"); }
+    m.classList.toggle("far", view === "far");
+  };
+  $("mac").addEventListener("transitionend", e => { if (e.target === $("mac") && e.propertyName === "transform") $("mac").classList.toggle("sharp", $("mac").classList.contains("near")); });
+  $("cam").onclick = () => look($("mac").classList.contains("near") ? "far" : "near");
+  function set({ app = false, menu = false, gallery = false, widget = false, step = 0, page = 0, view = step === 3 ? "near" : "" }) {
+    off($("win"), !app); off($("menu"), !menu); off($("gallery"), !gallery); all.forEach(b => off(b, !widget)); shot(page); $("icon").classList.toggle("running", app || step > 0);
+    $("front").textContent = app ? "Eosyn" : "Finder"; $("typed").textContent = gallery ? "Eosyn" : ""; off($("found"), !gallery); off($("sizes"), !gallery);
+    $("edit").classList.remove("hot"); document.querySelectorAll(".ghost").forEach(g => g.remove()); mark(step); look(view);
+  }
+  const mark = n => steps.forEach((s, k) => k === n ? s.setAttribute("aria-current", "step") : s.removeAttribute("aria-current"));
+  // Where something is on the Mac's screen, before the 3D view changes it
+  const at = (e, x = .5, y = .5) => { let l = e.offsetWidth * x, t = e.offsetHeight * y; for (let n = e; n && n !== screen; n = n.offsetParent) { l += n.offsetLeft; t += n.offsetTop; } return [l, t]; };
+
+  // The pointer is placed in the Mac's own units, so it stays put when the Mac changes size
+  const point = (l, t) => { const c = $("cursor"), em = parseFloat(getComputedStyle(c).fontSize); c.style.transform = `translate(${l / em}em, ${t / em}em)`; };
+
+  async function film(from) {
+    const me = ++run, live = () => { if (me !== run) throw "stopped"; };
+    // Time only passes while the film is playing and in view.
+    const wait = ms => new Promise((ok, no) => { let last = performance.now(); const f = now => { if (me !== run) return no("stopped"); if (playing && inView) ms -= Math.min(now - last, 100); last = now; ms > 0 ? requestAnimationFrame(f) : ok(); }; requestAnimationFrame(f); });
+    const go = async (e, x, y, ms = 1000) => { const [l, t] = at(e, x, y); point(l, t); await wait(ms); };
+    const click = async () => { $("cursor").classList.add("press"); await wait(140); $("cursor").classList.remove("press"); await wait(90); };
+    done = false; label(); $("cursor").classList.remove("press"); all.forEach(b => part(b, "wlive").removeAttribute("aria-live"));
+    try {
+      set([{ view: "far" }, { app: true, page: 2 }, { step: 2 }, { widget: true, step: 3 }][from]);
+      if (from < 1) { point(...at(screen, .3, .55)); await wait(2600); look(""); await wait(1500); }
+      off($("cursor"), false); await wait(300);
+      if (from < 1) {
+        await go($("icon"), .45, .5); await click(); $("icon").classList.add("hop"); await wait(450); off($("win"), false); $("icon").classList.add("running"); $("front").textContent = "Eosyn"; await wait(1700); $("icon").classList.remove("hop");
+        await go($("win"), .07, .407); await click(); shot(1); await wait(1100);
+        await go($("win"), .265, .665); await click(); shot(2); await wait(2300);
+      }
+      if (from < 2) { mark(1); await go($("shut"), .4, .4); await click(); off($("win"), true); $("front").textContent = "Finder"; await wait(1100); }
+      if (from < 3) {
+        mark(2); await go($("menu"), 0, 0); await click(); off($("menu"), false); await wait(600);
+        await go($("edit"), .35, .4); $("edit").classList.add("hot"); await wait(250); await click(); off($("menu"), true); off($("gallery"), false); await wait(900);
+        if ($("typed").offsetParent) await go($("typed"), .5, .6);
+        for (const c of "Eosyn") { $("typed").textContent += c; await wait(130); }
+        off($("found"), false); off($("sizes"), false); await wait(900);
+        // Every size, one after another
+        let first = true;
+        for (const k of ["s", "m", "l", "x"]) {
+          const box = boxes[k], card = $("sizes").querySelector(k === "s" ? ".mini" : ".mini." + k);
+          if (!first) { off($("gallery"), false); await wait(350); }
+          await go(card, .5, .5, first ? 1000 : 700); $("cursor").classList.add("press"); await wait(150); first = false;
+          const ghost = card.cloneNode(true), [l, t] = at(card, 0, 0);
+          ghost.classList.add("ghost"); Object.assign(ghost.style, { transform: `translate(${l}px, ${t}px)`, width: card.offsetWidth + "px", height: card.offsetHeight + "px" }); screen.append(ghost); ghost.offsetWidth; await wait(60);
+          const [wl, wt] = at(box, 0, 0), [cl, ct] = at(box); Object.assign(ghost.style, { transform: `translate(${wl}px, ${wt}px)`, width: box.offsetWidth + "px", height: box.offsetHeight + "px", borderRadius: getComputedStyle(box).borderRadius });
+          point(cl, ct); off($("gallery"), true); await wait(800);
+          off(box, false); ghost.style.opacity = 0; $("cursor").classList.remove("press"); await wait(550); ghost.remove();
+        }
+      }
+      mark(3); await wait(500); look("near"); await wait(1900);
+      for (const k of innerWidth > 1000 ? "xl" : "mm") { const next = part(boxes[k], "next"); await go(next, .6, .5); await click(); next.click(); await wait(1300); }
+      off($("cursor"), true); live(); playing = false; done = true; label();
+    } catch (e) { if (e !== "stopped") throw e; }
+  }
+  $("play").onclick = () => { if (still) return; if (done) { playing = true; film(0); } else { playing = !playing; label(); } };
+  steps.forEach((s, n) => s.onclick = () => {
+    if (still) return set([{ app: true, page: 2 }, { step: 1 }, { gallery: true, step: 2 }, { widget: true, step: 3 }][n]);
+    if (n === 3) { run++; off($("cursor"), true); set({ widget: true, step: 3 }); playing = false; done = true; return label(); }
+    playing = true; film(n);
+  });
+  new IntersectionObserver(all => inView = all.at(-1).isIntersecting, { threshold: .3 }).observe(document.querySelector(".desk"));
+  if (still) { $("play").hidden = true; set({ widget: true, step: 3 }); } else film(0);
+}
+
+fetch("news.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+  $("updated").textContent = `Updated ${ago(d.generated_at)} ago`;
+  paper(d.items); widgets(d.items);
+}).catch(() => {
+  $("paper").replaceChildren(el("p", "", "Today's stories couldn't be loaded. Reload the page to try again."));
+  Object.values(boxes).forEach(b => { part(b, "wtitle").textContent = "Stories couldn't be loaded"; part(b, "wsum").textContent = "Reload the page to try again."; });
 });
-
-fetch("news.json", { cache: "no-store" }).then(r => r.json()).then(data => {
-  state.data = data;
-  if (!state.on.size) data.categories.forEach(c => state.on.add(c.id));
-  document.getElementById("sub").textContent = `Updated ${ago(data.generated_at)} · ${data.items.length} stories from trusted sources`;
-  render();
-}).catch(() => { document.getElementById("sub").textContent = "Could not load news.json"; });
 </script>
 </body>
 </html>

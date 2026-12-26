@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/yaheshmaheshwaran/Eosyn/releases/latest"><img src="https://img.shields.io/badge/Download-macOS-1b1b1c?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS"></a>
   <a href="https://github.com/yaheshmaheshwaran/Eosyn/releases/latest"><img src="https://img.shields.io/badge/Download-Windows-1b1b1c?style=for-the-badge" alt="Download for Windows"></a>
-  <a href="https://yaheshmaheshwaran.github.io/Eosyn/"><img src="https://img.shields.io/badge/Web-Preview-8e8e93?style=for-the-badge" alt="Open the web preview"></a>
+  <a href="https://yaheshmaheshwaran.github.io/Eosyn/"><img src="https://img.shields.io/badge/Visit-Website-8e8e93?style=for-the-badge" alt="Visit the website"></a>
 </p>
 
 <p align="center">
@@ -87,7 +87,7 @@ Ollama. Your key is encrypted on your computer and sent only to the service you 
 flowchart LR
     A[30 sources] --> B[Collect, filter and rank<br/>every 3 hours]
     B --> C[Eosyn app]
-    B --> D[Web preview]
+    B --> D[Website]
     C --> E[Mac widget]
     F[Your AI key<br/>optional] -.-> C
 ```

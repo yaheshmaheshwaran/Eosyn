@@ -54,7 +54,8 @@ Share only **release** builds: debug and profile builds let other programs read 
 1. **Settings → Pages → Build and deployment → Source: GitHub Actions**
 2. **Actions → Update news → Run workflow**
 
-The news is then published at `https://<your-name>.github.io/<repo>/news.json` and updates every 3 hours.
+The website (`site/index.html`), a simple news reader (`site/preview/`) and the news are then published together at `https://<your-name>.github.io/<repo>/`. The news updates every 3 hours. Website changes go live with the next
+**Update news** run.
 
 - Keep the repo **public**, so Actions and Pages stay free.
 - GitHub pauses scheduled workflows in repos with no activity for 60 days. Any push, or one click on "Enable workflow" in
