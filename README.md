@@ -10,18 +10,12 @@
 
 <p align="center">
   <a href="#why-eosyn">Why Eosyn</a> ·
+  <a href="#the-mac-widget">Mac widget</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#add-your-own-ai">Add your own AI</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#credits">Credits</a>
 </p>
-
-<!-- Screenshots: save them as docs/images/app.png and docs/images/widget.png, then delete this line and the last line of this block.
-<p align="center">
-  <img src="docs/images/app.png" alt="Today's AI news in the Eosyn app" width="66%">
-  <img src="docs/images/widget.png" alt="The Eosyn widget on a Mac desktop" width="30%">
-</p>
--->
 
 ## Why Eosyn
 
@@ -34,6 +28,16 @@ AI changes every day, and keeping up means checking dozens of sites. Eosyn bring
 | **Always fresh** | New stories are collected every 3 hours |
 | **Short first, details on demand** | Read the summary, then click **Show more** |
 | **Free and open source** | No account needed |
+
+## The Mac widget
+
+<p align="center">
+  <img src="docs/images/widget.png" alt="Illustration of the Eosyn widget in four sizes on a Mac desktop, with example stories" width="100%">
+</p>
+
+See today's AI news without opening anything. Flip through stories and switch categories right on the widget, in four sizes.
+
+**Add it:** right-click the desktop, choose **Edit Widgets** and search for **Eosyn** (macOS 14 or later).
 
 ## Get started
 
@@ -55,8 +59,6 @@ AI changes every day, and keeping up means checking dozens of sites. Eosyn bring
 
    This happens because Eosyn doesn't have a paid developer signature yet.
 3. **Choose your categories** in the sidebar and start reading.
-
-**On a Mac, add the widget:** right-click the desktop, choose **Edit Widgets** and search for **Eosyn** (macOS 14 or later).
 
 <details>
 <summary><b>Keyboard shortcuts</b></summary>
