@@ -523,11 +523,16 @@ struct Backdrop {
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
             small?.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
         }
-        let values = stride(from: 0, to: pixels.count, by: 4).map { i in
-            (0.2126 * Double(pixels[i]) + 0.7152 * Double(pixels[i + 1]) + 0.0722 * Double(pixels[i + 2])) / 255
+        // Small steps with written-out types: older Xcode versions give up on this as one expression.
+        let values: [Double] = stride(from: 0, to: pixels.count, by: 4).map { (i: Int) -> Double in
+            let red: Double = 0.2126 * Double(pixels[i])
+            let green: Double = 0.7152 * Double(pixels[i + 1])
+            let blue: Double = 0.0722 * Double(pixels[i + 2])
+            let sum: Double = red + green + blue
+            return sum / 255
         }
-        return stride(from: 0, to: values.count, by: side).map { start in
-            let row = values[start..<(start + side)]
+        return stride(from: 0, to: values.count, by: side).map { (start: Int) -> ClosedRange<Double> in
+            let row: ArraySlice<Double> = values[start..<(start + side)]
             return row.min()!...row.max()!
         }
     }
