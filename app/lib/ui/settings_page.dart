@@ -147,6 +147,9 @@ class _KeyFormState extends State<_KeyForm> {
   AiProvider _provider = AiProvider.all.first;
   bool _hidden = true;
   bool _busy = false;
+  String _step = '';
+  bool _saving = false;
+  int _run = 0;
   String? _error;
 
   @override
@@ -167,11 +170,14 @@ class _KeyFormState extends State<_KeyForm> {
 
   Future<void> _save() async {
     if (_busy) return;
+    final run = ++_run;
     setState(() {
       _busy = true;
+      _saving = false;
       _error = null;
     });
     String? error;
+    final service = _provider;
     try {
       await widget.ai.connect(
         AiConnection(
@@ -180,16 +186,36 @@ class _KeyFormState extends State<_KeyForm> {
           customUrl: _provider.isCustom ? _url.text.trim() : '',
           model: _model.text.trim(),
         ),
+        onStep: (step) {
+          if (!mounted || run != _run) return;
+          final name = service.isCustom ? 'the service' : service.name;
+          setState(() {
+            _saving = step == KeyCheck.saving;
+            _step = switch (step) {
+              KeyCheck.listing => 'Step 1 of 3: checking the key with $name',
+              KeyCheck.testing => 'Step 2 of 3: waiting for a test answer from $name. This can take a minute or more.',
+              KeyCheck.saving => 'Step 3 of 3: saving the key on this computer',
+            };
+          });
+        },
       );
     } on AiException catch (e) {
       error = e.message;
     } catch (_) {
       error = 'Something went wrong. Check the key and try again.';
     }
-    if (!mounted) return;
+    if (!mounted || run != _run) return;
     setState(() {
       _busy = false;
       _error = error;
+    });
+  }
+
+  void _cancel() {
+    widget.ai.cancelCheck();
+    setState(() {
+      _run++;
+      _busy = false;
     });
   }
 
@@ -255,6 +281,23 @@ class _KeyFormState extends State<_KeyForm> {
             ),
           ),
         ],
+        if (_busy) ...[
+          const SizedBox(height: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              minHeight: 4,
+              color: p.text,
+              backgroundColor: p.line,
+              semanticsLabel: 'Checking your key',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Semantics(
+            liveRegion: true,
+            child: Text(_step, style: Type.caption.copyWith(color: p.secondary)),
+          ),
+        ],
         const SizedBox(height: 18),
         Wrap(
           spacing: 16,
@@ -262,7 +305,8 @@ class _KeyFormState extends State<_KeyForm> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             MainButton(label: _busy ? 'Checking…' : 'Check and save', onTap: _save),
-            if (_provider.keyPage.isNotEmpty)
+            if (_busy && !_saving) MainButton(label: 'Cancel', onTap: _cancel),
+            if (!_busy && _provider.keyPage.isNotEmpty)
               Pressable(
                 onTap: () => openLink(_provider.keyPage),
                 label: 'Get a ${_provider.name} key',

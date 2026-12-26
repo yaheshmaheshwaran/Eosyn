@@ -15,6 +15,9 @@ class AiSummary {
   final String details;
 }
 
+/// The steps of checking a new key, in order.
+enum KeyCheck { listing, testing, saving }
+
 /// The user's own AI key, and the summaries written with it.
 class AiSummaries extends ChangeNotifier {
   AiSummaries(this._prefs, {KeyStore keys = const SystemKeyStore(), AiClient? client, ArticleReader? reader})
@@ -84,9 +87,17 @@ Separate paragraphs with a blank line. Use plain English and your own words. Use
     notifyListeners();
   }
 
+  int _check = 0;
+
+  /// Stops waiting for the key being checked; it is not saved.
+  void cancelCheck() => _check++;
+
   /// Checks the key with a tiny real request, then saves it. Throws [AiException] with what to fix.
-  Future<void> connect(AiConnection c) async {
+  /// The test answer has no time limit, since some models are slow; [cancelCheck] or a newer check ends it.
+  Future<void> connect(AiConnection c, {ValueChanged<KeyCheck>? onStep}) async {
     if (c.key.isEmpty && !c.provider.isCustom) throw const AiException('Paste your API key first.');
+    final check = ++_check;
+    onStep?.call(KeyCheck.listing);
     var found = const <String>[];
     try {
       found = await _client.models(c);
@@ -97,7 +108,10 @@ Separate paragraphs with a blank line. Use plain English and your own words. Use
     final model = c.model.isNotEmpty ? c.model : c.provider.pickModel(found);
     if (model == null) throw const AiException('No text model found for this key. Enter a model name.');
     final ready = c.withModel(model);
-    await _client.ask(ready, system: 'Reply with one word.', text: 'Say OK.');
+    onStep?.call(KeyCheck.testing);
+    await _client.ask(ready, system: 'Reply with one word.', text: 'Say OK.', limit: null);
+    if (check != _check) return;
+    onStep?.call(KeyCheck.saving);
     try {
       await _keys.write(jsonEncode({'key': c.key, 'provider': c.provider.id, 'url': c.customUrl}));
     } catch (e) {

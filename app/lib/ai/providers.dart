@@ -29,7 +29,7 @@ class AiProvider {
       baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
       keyPage: 'https://aistudio.google.com/apikey',
       keyHint: 'AIza… or AQ.…',
-      note: 'Has a free tier, so it is a good first choice.',
+      note: 'Free for some Google accounts. Others need to set up billing.',
       preferred: [r'^gemini-flash-latest$', r'^gemini-[\d.]+-flash$'],
     ),
     AiProvider(

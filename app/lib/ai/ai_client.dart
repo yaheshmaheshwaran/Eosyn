@@ -72,8 +72,13 @@ class AiClient {
     ].where((id) => !_notForText.hasMatch(id)).toList();
   }
 
-  /// Sends one instruction with one text and returns the answer.
-  Future<String> ask(AiConnection c, {required String system, required String text}) async {
+  /// Sends one instruction with one text and returns the answer. Without a [limit] it waits as long as it takes.
+  Future<String> ask(
+    AiConnection c, {
+    required String system,
+    required String text,
+    Duration? limit = const Duration(seconds: 120),
+  }) async {
     final claude = c.provider.claude;
     final request = http.Request('POST', c.endpoint(claude ? 'messages' : 'chat/completions'))..headers.addAll(_headers(c));
     if (claude) {
@@ -98,7 +103,7 @@ class AiClient {
         ],
       });
     }
-    final data = await _send(request, c, const Duration(seconds: 120));
+    final data = await _send(request, c, limit);
     final answer = claude ? _claudeText(data) : _openAiText(data);
     if (answer.trim().isEmpty) throw const AiException('The AI sent an empty answer. Try again, or choose another model.');
     return answer.trim();
@@ -132,11 +137,13 @@ class AiClient {
     return content is String ? content.replaceFirst(RegExp(r'^\s*<think>.*?</think>', dotAll: true), '') : '';
   }
 
-  Future<Object?> _send(http.Request request, AiConnection c, Duration limit) async {
+  Future<Object?> _send(http.Request request, AiConnection c, Duration? limit) async {
     request.followRedirects = false; // never carry the key to another site
     final http.Response resp;
     try {
-      resp = await http.Response.fromStream(await _http.send(request)).timeout(limit);
+      // The limit covers the whole wait, also when the service never starts to answer.
+      final answer = _http.send(request).then(http.Response.fromStream);
+      resp = await (limit == null ? answer : answer.timeout(limit));
     } on TimeoutException {
       throw AiException('${c.provider.name} took too long to answer. Try again.');
     } catch (_) {
@@ -162,6 +169,8 @@ class AiClient {
     final low = said.toLowerCase();
     final name = c.provider.isCustom ? 'The service' : c.provider.name;
     final what = switch (status) {
+      _ when low.contains('free tier') && (low.contains('not available') || low.contains('unavailable')) =>
+        '$name doesn’t offer free use for this key’s project. Set up billing there, or choose another service, such as Groq.',
       _ when low.contains('credit') || low.contains('billing') || low.contains('insufficient') || status == 402 =>
         'This key has no credit left. Add credit on the $name site.',
       401 => '$name did not accept this key. Check that you copied all of it and chose the right service.',

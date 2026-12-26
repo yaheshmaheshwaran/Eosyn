@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:eosyn/ai/ai_client.dart';
@@ -126,6 +127,13 @@ void main() {
       }, c),
       contains('credit'),
     );
+    final noFreeUse = AiClient.explain(403, {
+      'error': {
+        'message': 'The Gemini API free tier is not available for this project. Please set up billing to upgrade.',
+      },
+    }, c);
+    expect(noFreeUse, contains('doesn’t offer free use'));
+    expect(noFreeUse, isNot(contains('no credit left')));
     expect(AiClient.explain(429, null, c), contains('limit'));
     expect(AiClient.explain(503, null, c), contains('busy'));
   });
@@ -189,6 +197,57 @@ void main() {
     final ai = AiSummaries(await SharedPreferences.getInstance(), keys: MemoryKeys()..value = 'damaged');
     await ai.load();
     expect((ai.isOn, ai.keyUnreadable), (false, true));
+  });
+
+  testWidgets('a slow key check has no time limit and can be cancelled', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final state = AppState(prefs, NewsRepository(prefs, client: MockClient((_) async => json(sampleFeed))));
+    final works = service([]);
+    final keys = MemoryKeys();
+    var slow = Completer<http.Response>();
+    final ai = AiSummaries(
+      prefs,
+      keys: keys,
+      client: AiClient(
+        client: MockClient((r) async {
+          if (r.method == 'POST') return slow.future;
+          return http.Response.fromStream(await works.send(http.Request('GET', r.url)..headers.addAll(r.headers)));
+        }),
+      ),
+      reader: page(),
+    );
+    await tester.pumpWidget(EosynApp(state: state, ai: ai));
+    await tester.runAsync(state.refresh);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    await tester.enterText(find.byType(TextField).first, 'gsk_good');
+    await tester.tap(find.text('Check and save'));
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Step 2 of 3'), findsOneWidget);
+    await tester.pump(const Duration(minutes: 5));
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    slow.complete(chat('OK')); // an answer after Cancel saves nothing
+    await tester.pumpAndSettle();
+    expect((ai.isOn, keys.value), (false, null));
+
+    slow = Completer();
+    await tester.tap(find.text('Check and save'));
+    await tester.pump();
+    await tester.pump(const Duration(minutes: 5));
+    slow.complete(chat('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connected to Groq'), findsOneWidget);
+    expect(ai.isOn, isTrue);
+    state.dispose();
   });
 
   testWidgets('add a key in Settings, then Show more writes a fuller summary once', (tester) async {
