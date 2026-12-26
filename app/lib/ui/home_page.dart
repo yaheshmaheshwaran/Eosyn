@@ -2,19 +2,22 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ai/ai_summaries.dart';
 import '../app_state.dart';
 import '../models.dart';
 import 'front_page.dart';
 import 'page_states.dart';
 import 'parts.dart';
+import 'settings_page.dart';
 import 'sidebar.dart';
 import 'theme.dart';
 
 /// Main window: glass sidebar, and the front page under a floating toolbar.
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.state});
+  const HomePage({super.key, required this.state, required this.ai});
 
   final AppState state;
+  final AiSummaries ai;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -43,7 +46,10 @@ class _HomePageState extends State<HomePage> {
     final items = state.visibleItems;
     final Widget page;
     final String kind;
-    if (items.isNotEmpty) {
+    if (state.showSettings) {
+      kind = 'settings';
+      page = SettingsPage(ai: widget.ai);
+    } else if (items.isNotEmpty) {
       kind = 'news';
       page = FrontPage(items: items, onlyPodcasts: state.selected == 'podcasts');
     } else if (state.feed == null && (state.loading || state.error == null)) {
@@ -59,8 +65,11 @@ class _HomePageState extends State<HomePage> {
 
     return CallbackShortcuts(
       bindings: {
-        command(LogicalKeyboardKey.keyF): _searchFocus.requestFocus,
+        command(LogicalKeyboardKey.keyF): () {
+          if (!state.showSettings) _searchFocus.requestFocus();
+        },
         command(LogicalKeyboardKey.keyR): state.refresh,
+        command(LogicalKeyboardKey.comma): state.openSettings,
       },
       child: Scaffold(
         body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -84,7 +93,7 @@ class _HomePageState extends State<HomePage> {
                     child: KeyedSubtree(key: ValueKey((kind, state.selected, state.todayOnly)), child: page),
                   ),
                 ),
-                _Toolbar(state: state, count: items.length, search: _search, searchFocus: _searchFocus),
+                if (!state.showSettings) _Toolbar(state: state, count: items.length, search: _search, searchFocus: _searchFocus),
               ]),
             ),
           ),

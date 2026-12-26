@@ -30,6 +30,9 @@ class AppState extends ChangeNotifier {
   String? selected;
   String query = '';
 
+  /// true while the settings page is open in place of the news.
+  bool showSettings = false;
+
   /// true = only stories from the last 24 hours ("Today"); false = everything ("All").
   bool todayOnly = false;
   Timer? _timer;
@@ -62,6 +65,12 @@ class AppState extends ChangeNotifier {
 
   void select(String? categoryId) {
     selected = categoryId;
+    showSettings = false;
+    notifyListeners();
+  }
+
+  void openSettings() {
+    showSettings = true;
     notifyListeners();
   }
 

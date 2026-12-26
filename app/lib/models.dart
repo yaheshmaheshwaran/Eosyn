@@ -33,6 +33,7 @@ class NewsItem {
     required this.summaryBy,
     required this.score,
     required this.alsoCoveredBy,
+    this.details = '',
     this.image,
     this.logo,
     this.logoName = '',
@@ -48,6 +49,7 @@ class NewsItem {
   final List<String> categories;
   final List<String> leaders;
   final String summary;
+  final String details; // longer text for "Show more"; paragraphs split by blank lines, may be empty
   final String summaryBy; // gemini | groq | excerpt
   final double score;
   final List<CoverageRef> alsoCoveredBy;
@@ -70,6 +72,7 @@ class NewsItem {
         categories: List<String>.from(j['categories'] as List? ?? const []),
         leaders: List<String>.from(j['leaders'] as List? ?? const []),
         summary: j['summary'] as String? ?? '',
+        details: j['details'] as String? ?? '',
         summaryBy: j['summary_by'] as String? ?? 'excerpt',
         score: (j['score'] as num?)?.toDouble() ?? 0,
         alsoCoveredBy: (j['also_covered_by'] as List? ?? const [])

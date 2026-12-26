@@ -6,11 +6,15 @@ private let sidebarWidth: CGFloat = 248
 
 class MainFlutterWindow: NSWindow {
   private var displayChannel: FlutterMethodChannel?
+  private var menuChannel: FlutterMethodChannel?
+  private var vaultChannel: FlutterMethodChannel?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     flutterViewController.backgroundColor = .clear  // lets the glass behind the sidebar show through
-    self.contentViewController = GlassSidebarViewController(content: flutterViewController)
+    // The Flutter view must be the window's own content: inside another view, clicks never reach it.
+    self.contentViewController = flutterViewController
+    addSidebarGlass(behind: flutterViewController.view)
 
     // Native macOS look: the sidebar runs under a transparent title bar (like Mail or Notes).
     self.title = "Eosyn"
@@ -28,9 +32,17 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     shareDisplaySettings(with: flutterViewController)
+    menuChannel = FlutterMethodChannel(
+      name: "eosyn/menu", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    vaultChannel = KeyVault.register(with: flutterViewController.engine.binaryMessenger)
     self.initialFirstResponder = flutterViewController.view
 
     super.awakeFromNib()
+  }
+
+  /// "Settings…" in the app menu.
+  @objc func openSettings(_ sender: Any?) {
+    menuChannel?.invokeMethod("settings", arguments: nil)
   }
 
   /// Tells the app about Reduce Motion, Reduce Transparency and Increase Contrast.
@@ -52,41 +64,22 @@ class MainFlutterWindow: NSWindow {
     ) { _ in channel.invokeMethod("changed", arguments: current()) }
     displayChannel = channel
   }
-}
 
-/// Puts the system's glass behind the left edge of the Flutter view, where the sidebar is.
-private class GlassSidebarViewController: NSViewController {
-  private let content: NSViewController
-
-  init(content: NSViewController) {
-    self.content = content
-    super.init(nibName: nil, bundle: nil)
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-  override func loadView() {
-    let root = NSView(frame: NSRect(x: 0, y: 0, width: 1120, height: 760))
-
+  /// Puts the system's glass behind the left edge of the Flutter view, where the sidebar is.
+  private func addSidebarGlass(behind content: NSView) {
     // Blurs the desktop behind the window. Follows light/dark and Reduce Transparency by itself.
-    let material = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: sidebarWidth, height: root.bounds.height))
+    let material = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: sidebarWidth, height: content.bounds.height))
     material.material = .sidebar
     material.blendingMode = .behindWindow
     material.state = .followsWindowActiveState
     material.autoresizingMask = [.height]
-    root.addSubview(material)
+    content.addSubview(material, positioned: .below, relativeTo: nil)
 
     if #available(macOS 26.0, *) {
       let glass = NSGlassEffectView(frame: material.frame)
       glass.cornerRadius = 0
       glass.autoresizingMask = [.height]
-      root.addSubview(glass)
+      content.addSubview(glass, positioned: .above, relativeTo: material)
     }
-
-    addChild(content)
-    content.view.frame = root.bounds
-    content.view.autoresizingMask = [.width, .height]
-    root.addSubview(content.view)
-    view = root
   }
 }

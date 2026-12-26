@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:eosyn/ai/ai_summaries.dart';
+import 'package:eosyn/ai/key_store.dart';
 import 'package:eosyn/app_state.dart';
 import 'package:eosyn/main.dart';
 import 'package:eosyn/models.dart';
@@ -55,6 +57,16 @@ Future<AppState> makeState({int status = 200, Map<String, Object>? prefsValues})
   final prefs = await SharedPreferences.getInstance();
   final client = MockClient((_) async => http.Response(jsonEncode(sampleFeed), status));
   return AppState(prefs, NewsRepository(prefs, client: client));
+}
+
+class MemoryKeys implements KeyStore {
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String key) async => value = key;
+  @override
+  Future<void> delete() async => value = null;
 }
 
 void main() {
@@ -133,7 +145,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final state = await makeState();
-    await tester.pumpWidget(EosynApp(state: state));
+    await tester.pumpWidget(EosynApp(state: state, ai: AiSummaries(await SharedPreferences.getInstance(), keys: MemoryKeys())));
     await tester.runAsync(() async {
       await state.init();
       await state.refresh();
@@ -187,7 +199,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final state = await makeState(status: status);
-    await tester.pumpWidget(EosynApp(state: state));
+    await tester.pumpWidget(EosynApp(state: state, ai: AiSummaries(await SharedPreferences.getInstance(), keys: MemoryKeys())));
     await tester.runAsync(() async {
       await state.init();
       await state.refresh();
@@ -213,6 +225,34 @@ void main() {
     expect(opened.last, isNot('https://example.com/a'));
     state.dispose();
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('Show more opens the details in place, Show less closes them', (tester) async {
+    final opened = <String>[];
+    openLinkOverride = (uri) async => opened.add('$uri');
+    addTearDown(() => openLinkOverride = null);
+    Future<void> pump(Map<String, dynamic> extra) => tester.pumpWidget(MaterialApp(
+        theme: ThemeData(extensions: const [Palette.light]),
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: StoryRow(item: NewsItem.fromJson({...item('a', 'Title', ['updates']), ...extra}))))));
+
+    await pump({}); // a short summary with nothing to add has no button
+    expect(find.text('Show more'), findsNothing);
+    await pump({'summary': 'A long summary. ' * 60}); // a cut one does, even without details
+    expect(find.text('Show more'), findsOneWidget);
+    await pump({'details': 'First part.\n\nSecond part.'});
+    expect(find.text('First part.'), findsNothing);
+    await tester.tap(find.text('Show more'));
+    await tester.pumpAndSettle();
+    expect(find.text('First part.'), findsOneWidget);
+    expect(find.text('Second part.'), findsOneWidget);
+    expect(opened, isEmpty);
+    await tester.tap(find.text('Read full article'));
+    expect(opened, ['https://example.com/a']);
+    await tester.tap(find.text('Show less'));
+    await tester.pumpAndSettle();
+    expect(find.text('First part.'), findsNothing);
+  });
 
   testWidgets('search: shortcut, no results, clear', (tester) async {
     final state = await pumpApp(tester);

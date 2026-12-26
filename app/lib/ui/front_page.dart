@@ -88,7 +88,7 @@ class _FrontPageState extends State<FrontPage> {
           final gutter = pageGutter(box.maxWidth);
           final width = box.maxWidth - gutter * 2;
           final lead = LeadStory(
-              item: s.lead, focusNode: _leadFocus, titleSize: (box.maxWidth * 0.03).clamp(22, 32).toDouble());
+              key: ValueKey(s.lead.id), item: s.lead, focusNode: _leadFocus, titleSize: (box.maxWidth * 0.03).clamp(22, 32).toDouble());
           final beside = _Rows(items: s.beside);
           return SingleChildScrollView(
             padding: const EdgeInsets.only(top: toolbarHeight + 8, bottom: 32),
@@ -163,7 +163,7 @@ class _Rows extends StatelessWidget {
           ]),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (var c = 0; c < columns; c++)
-            Expanded(child: i + c < items.length ? StoryRow(item: items[i + c]) : const SizedBox()),
+            Expanded(child: i + c < items.length ? StoryRow(key: ValueKey(items[i + c].id), item: items[i + c]) : const SizedBox()),
         ]),
       ],
     ]);
@@ -188,7 +188,7 @@ class _CardGrid extends StatelessWidget {
         const SizedBox(height: 14),
         Wrap(spacing: gap, runSpacing: 26, children: [
           for (final i in items)
-            SizedBox(width: ((width - gap * (columns - 1)) / columns).floorToDouble(), child: StoryCard(item: i)),
+            SizedBox(width: ((width - gap * (columns - 1)) / columns).floorToDouble(), child: StoryCard(key: ValueKey(i.id), item: i)),
         ]),
       ]),
     );
@@ -248,7 +248,7 @@ class _ShelfState extends State<_Shelf> {
           for (final (n, i) in widget.items.indexed)
             Padding(
               padding: EdgeInsets.only(left: n == 0 ? 0 : _gap),
-              child: SizedBox(width: widget.cardWidth, child: StoryCard(item: i)),
+              child: SizedBox(width: widget.cardWidth, child: StoryCard(key: ValueKey(i.id), item: i)),
             ),
         ]),
       ),

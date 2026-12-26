@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import articles as A  # noqa: E402
 import build_news  # noqa: E402
 import fetchers  # noqa: E402
 import processing as P  # noqa: E402
@@ -156,22 +157,58 @@ class TestSummaries(unittest.TestCase):
         self.assertEqual(stats["excerpt"], 3)
         self.assertEqual(items[0]["summary"], "Desc 0. More.")
 
+    def test_no_key_quotes_only_the_start_of_the_article(self):
+        items = self.items()
+        items[0]["article"] = "\n".join(f"Sentence number {n} of a long article about AI models." for n in range(200))
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "", "GROQ_API_KEY": ""}):
+            S.summarize(items, {}, log=lambda *_: None)
+        self.assertTrue(items[0]["summary"].startswith("Desc 0. More. Sentence number 0"))
+        self.assertTrue(items[0]["details"].startswith("Sentence number"))
+        self.assertNotIn(items[0]["details"][:30], items[0]["summary"])
+        self.assertLess(len(items[0]["summary"] + items[0]["details"]), 1000)
+        self.assertEqual(items[1]["details"], "")
+
+    def test_source_text_skips_points_and_repeats(self):
+        art = "OpenAI released a model today and it is available to everyone."
+        self.assertEqual(S.source_text({"source_id": "hackernews", "description": "90 points", "article": art}), art)
+        self.assertEqual(S.source_text({"description": art, "article": art + " More."}), art + " More.")
+
+    def test_only_new_stories_are_read(self):
+        items, seen = self.items(), []
+        prev = {"id0": {"summary": "s", "details": "d", "summary_by": "gemini", "summary_version": S.SUMMARY_VERSION}}
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "", "GROQ_API_KEY": ""}):
+            S.summarize(items, prev, log=lambda *_: None, read_articles=lambda t: seen.extend(i["id"] for i in t))
+        self.assertEqual(seen, ["id1", "id2"])
+        self.assertEqual(items[0]["details"], "d")
+
+    def test_clean_article_drops_headings_and_menus(self):
+        body = "The company released a new model on Tuesday, and it is free for students."
+        self.assertEqual(A.clean_article(f"Menu\nA heading without a full stop that is quite long indeed\n{body}"), body)
+
+    def test_unreadable_article_is_not_fatal(self):
+        items = [{"id": "x", "url": "https://example.com/a", "categories": {"updates"}}]
+        with mock.patch.object(A.requests, "get", side_effect=A.requests.ConnectionError):
+            A.add_article_text(items, log=lambda *_: None)
+        self.assertEqual(items[0]["article"], "")
+
     def test_reuse_and_gemini(self):
         items = self.items()
         prev = {"id0": {"summary": "old", "summary_by": "gemini", "summary_version": S.SUMMARY_VERSION}}
-        fake = {"summaries": [{"id": "id1", "summary": "AI one"}, {"id": "id2", "summary": "AI two"}]}
+        fake = {"summaries": [{"id": "id1", "summary": "AI one", "details": "First.\n\nSecond."}, {"id": "id2", "summary": "AI two"}]}
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k", "GROQ_API_KEY": ""}), \
              mock.patch.object(S, "_gemini", return_value=S._parse(json.dumps(fake))):
             stats = S.summarize(items, prev, log=lambda *_: None)
         self.assertEqual(stats, {"reused": 1, "gemini": 2, "groq": 0, "excerpt": 0})
         self.assertEqual(items[0]["summary"], "old")
         self.assertEqual(items[1]["summary_version"], S.SUMMARY_VERSION)
+        self.assertEqual(items[1]["details"], "First.\n\nSecond.")
+        self.assertEqual(items[2]["details"], "")
 
     def test_old_style_summary_is_rewritten(self):
         items = self.items()
         prev = {"id0": {"summary": "short old one", "summary_by": "gemini"}}  # no version = old style
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k", "GROQ_API_KEY": ""}), \
-             mock.patch.object(S, "_gemini", return_value={"id0": "new paragraph", "id1": "b", "id2": "c"}):
+             mock.patch.object(S, "_gemini", return_value={i: {"summary": t, "details": ""} for i, t in (("id0", "new paragraph"), ("id1", "b"), ("id2", "c"))}):
             stats = S.summarize(items, prev, log=lambda *_: None)
         self.assertEqual(stats["reused"], 0)
         self.assertEqual(items[0]["summary"], "new paragraph")
@@ -181,7 +218,7 @@ class TestSummaries(unittest.TestCase):
         err = S.requests.HTTPError(response=mock.Mock(status_code=500))
         with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "k", "GROQ_API_KEY": "g"}), \
              mock.patch.object(S, "_gemini", side_effect=err), \
-             mock.patch.object(S, "_groq", return_value={"id0": "g0", "id1": "g1", "id2": "g2"}):
+             mock.patch.object(S, "_groq", return_value={f"id{n}": {"summary": f"g{n}", "details": ""} for n in range(3)}):
             stats = S.summarize(items, {}, log=lambda *_: None)
         self.assertEqual(stats["groq"], 3)
 
@@ -206,6 +243,7 @@ class TestEndToEnd(unittest.TestCase):
         fakes = {"rss": fake_rss, "hn": fake_hn, "youtube": fake_yt, "hf_trending": fake_empty, "openrouter": fake_empty}
         with tempfile.TemporaryDirectory() as d, \
              mock.patch.dict(build_news.FETCHERS, fakes), \
+             mock.patch.object(build_news, "add_article_text"), \
              mock.patch.dict(os.environ, {"GEMINI_API_KEY": "", "GROQ_API_KEY": ""}), \
              mock.patch("builtins.print"):
             out = build_news.run(f"{d}/news.json", str(Path(build_news.HERE) / "sources.json"), {}, 20)

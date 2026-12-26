@@ -59,6 +59,7 @@ function render() {
       <a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>
       <div class="meta">${esc(i.source)} · ${ago(i.published)}${i.also_covered_by.length ? " · also covered by " + i.also_covered_by.length : ""}</div>
       ${i.summary ? `<p class="sum">${esc(i.summary)}</p>` : ""}
+      ${i.details ? `<details class="sum"><summary>More details</summary>${i.details.split(/\n+/).map(t => `<p>${esc(t)}</p>`).join("")}</details>` : ""}
     </div></div></div>`).join("") : `<div class="empty">Turn on a category above.</div>`;
 }
 

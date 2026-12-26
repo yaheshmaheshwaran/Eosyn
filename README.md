@@ -19,7 +19,9 @@ GitHub Actions (every 3 hours, free)
 
 - **Sources** live in `pipeline/sources.json` (an allowlist). Add or remove sources there.
 - **Summaries** use Gemini's free tier, with Groq's free tier as a backup. If neither is available,
-  the article's own description is used. Each summary is written once and reused on later runs.
+  the start of the article is quoted instead. Each summary is written once and reused on later runs.
+- **Show more** opens a longer explanation under a story. To write it, the pipeline reads the article itself
+  (where the site's robots.txt allows it); the full article text is never published.
 - **Broken sources** are skipped, not fatal. Every run reports which sources worked in
   `news.json → sources_status`.
 
@@ -86,6 +88,12 @@ flutter run -d macos
 - **Offline:** the last news download is saved and shown when you have no connection.
 - **Settings (⚙):** how often to refresh, and the news feed address.
 
+- **Your own AI key (Settings, ⌘,):** paste a key from Gemini, Groq, OpenAI, Claude, OpenRouter, Grok, DeepSeek or Mistral,
+  or any OpenAI-compatible address (including Ollama on your computer). Opening a story with **Show more** then has your AI
+  read the article and write a fuller summary. The key is stored in the Keychain, encrypted with the Mac's
+  Secure Enclave (on Windows: encrypted for the signed-in user), and sent only to the service you choose.
+  Share only **release** builds: debug and profile builds let other programs read the app's memory. It must be an API key with free quota or credit and access to a text model.
+
 Tests: `flutter test` (in `app/`).
 
 ## news.json format (version 1)
@@ -100,7 +108,7 @@ Tests: `flutter test` (in `app/`).
     "trust": "primary | press | community",
     "published": "2026-12-21T08:00:00Z",
     "categories": ["updates", "models"], "leaders": ["Sam Altman"],
-    "summary": "…", "summary_by": "gemini | groq | excerpt",
+    "summary": "…", "details": "longer text for Show more, or empty", "summary_by": "gemini | groq | excerpt",
     "image": null, "score": 6.4,
     "also_covered_by": [{"source": "The Verge", "url": "…"}]
   }],

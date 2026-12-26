@@ -277,6 +277,7 @@ def to_public(item: dict, category_order: list[str]) -> dict:
         "categories": [c for c in category_order if c in item["categories"]],
         "leaders": item["leaders"],
         "summary": item.get("summary", ""),
+        "details": item.get("details", ""),
         "summary_by": item.get("summary_by", "excerpt"),
         "summary_version": item.get("summary_version", 0),
         "logo": item["logo"],

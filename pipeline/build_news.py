@@ -21,6 +21,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from articles import add_article_text  # noqa: E402
 from fetchers import FETCHERS, now_utc  # noqa: E402
 from processing import build_leader_re, configure_logos, dedupe, normalize, rank_and_cap, to_public  # noqa: E402
 from summarize import summarize  # noqa: E402
@@ -75,7 +76,7 @@ def run(out_path: str, sources_path: str, previous: dict, per_category: int) -> 
     print(f"items: {len(normalized)} kept -> {len(merged)} after dedupe -> {len(final)} published")
 
     prev_items = {i["id"]: i for i in previous.get("items", [])}
-    stats = summarize(final, prev_items)
+    stats = summarize(final, prev_items, read_articles=add_article_text)
     print(f"summaries: {stats}")
 
     out = {
