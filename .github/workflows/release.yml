@@ -1,0 +1,94 @@
+name: Release app
+
+# A tag such as v0.1.0 builds both apps and puts them in a draft release.
+# "Run workflow" only builds them, to try before releasing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.50.3"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, name: macos }
+          - { os: windows-latest, name: windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the app version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' app/pubspec.yaml)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME, but app/pubspec.yaml says $version"; exit 1; }
+
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$RUNNER_TEMP/flutter/bin"; else echo "$RUNNER_TEMP/flutter/bin"; fi >> "$GITHUB_PATH"
+
+      - name: Test
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter test test/app_test.dart test/ai_test.dart
+
+      - name: Build for Mac
+        if: runner.os == 'macOS'
+        run: |
+          (cd app && flutter build macos --release)
+          bash .github/package-mac.sh app/build/macos/Build/Products/Release/Eosyn.app Eosyn-macOS.dmg
+
+      - name: Build for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Push-Location app
+          flutter build windows --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          $out = "app/build/windows/x64/runner/Release"
+          # Ship Microsoft's C++ runtime too, so the app opens on PCs that don't have it.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Select-Object -Last 1
+          if (-not $crt) { throw "C++ runtime not found" }
+          Copy-Item "$crt\msvcp140*.dll", "$crt\vcruntime140*.dll" $out
+          Compress-Archive "$out\*" Eosyn-Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eosyn-${{ matrix.name }}
+          path: Eosyn-*.*
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the draft release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum Eosyn-* > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" Eosyn-* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --generate-notes --title "Eosyn $GITHUB_REF_NAME"

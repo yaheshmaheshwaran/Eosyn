@@ -1,6 +1,6 @@
 """Read the article behind a story, so summaries have more to work with than the feed's one-line blurb.
 
-The full text is only used as input for the summary; it is never published in news.json.
+Only a short quote from the start is published in news.json, never the full text.
 Sites whose robots.txt says no are skipped, and any failure just means "no extra text".
 """
 from __future__ import annotations

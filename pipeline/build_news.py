@@ -4,8 +4,7 @@ Usage:
     python pipeline/build_news.py --out site/news.json
 
 Environment (all optional):
-    GEMINI_API_KEY / GROQ_API_KEY   free AI summaries (see summarize.py)
-    PREVIOUS_NEWS_URL               last published news.json, to reuse summaries
+    PREVIOUS_NEWS_URL   last published news.json, to reuse summaries
 """
 from __future__ import annotations
 
