@@ -96,6 +96,11 @@ Built with Flutter, Swift and Python. Want to build or change it? See the **[dev
 
 ## Credits
 
-Made by **[Yahesh M](https://github.com/yaheshmaheshwaran)** and **Ritanya B**.
+<p align="center">
+  Free and open source. Made by
+  <b><a href="https://github.com/yaheshmaheshwaran">Yahesh M</a></b>
+  and
+  <b><a href="https://github.com/ritannyaa">Ritanya B</a></b>.
+</p>
 
 Released under the [MIT License](LICENSE). Stories belong to their original publishers, and every story links to its source.
