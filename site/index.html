@@ -39,7 +39,7 @@ h3 { font-family: var(--sans); font-size: 1.32rem; line-height: 1.22; font-weigh
 .small { font: 500 1rem/1.45 var(--sans); color: var(--soft); }
 
 /* Masthead */
-.mast { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 0 14px; }
+.mast { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 0 14px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 850 1.65rem/1 var(--sans); font-stretch: 100%; letter-spacing: -.03em; }
 .brand img { width: 42px; height: 42px; margin-left: -4px; }
 .mast nav { display: flex; align-items: center; gap: 28px; font: 600 .95rem/1 var(--sans); }
@@ -48,7 +48,7 @@ h3 { font-family: var(--sans); font-size: 1.32rem; line-height: 1.22; font-weigh
 .mast .btn { min-height: 0; padding: 11px 16px; font-size: .95rem; } .mast nav .btn:hover { text-decoration: none; }
 
 /* Home screen: words on the wall, the desk below */
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(500px, 1fr); gap: 24px clamp(28px, 4vw, 64px); align-items: end; padding: clamp(10px, 1.4vw, 20px) 0 clamp(24px, 2.4vw, 34px); }
+.hero { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(500px, 1fr); gap: 24px clamp(28px, 4vw, 64px); align-items: end; padding: clamp(10px, 1.4vw, 20px) 0 clamp(24px, 2.4vw, 34px); }
 h1 { font-size: clamp(3.1rem, 6.6vw, 6.1rem); line-height: .96; margin-left: -.03em; }
 .hero p { font-size: 1.12rem; line-height: 1.45; max-width: 34em; text-wrap: pretty; }
 .get { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 12px; }
@@ -66,7 +66,7 @@ section { position: relative; }
 .top p { max-width: 30em; }
 
 /* Today's stories: a newspaper on the desk */
-.wood { background: linear-gradient(rgba(30, 16, 6, .42), transparent 26px calc(100% - 30px), rgba(30, 16, 6, .3)), url(assets/desk.webp) 50% 0 / 1600px; }
+.wood { background: linear-gradient(rgba(30, 16, 6, .42), transparent 26px calc(100% - 30px), rgba(30, 16, 6, .3)), url(assets/desk.webp) 50% 0 / 3200px; }
 .sheet { position: relative; max-width: 1180px; margin: 0 auto; padding: clamp(24px, 3.4vw, 48px) clamp(20px, 4vw, 60px) clamp(30px, 3.6vw, 50px); background: linear-gradient(90deg, rgba(46, 47, 49, .07), transparent 5% 95%, rgba(46, 47, 49, .08)), #f4f4f2; box-shadow: 0 1px 3px rgba(19, 19, 20, .5), 0 18px 34px rgba(19, 19, 20, .38); }
 .sheet::before { content: ""; position: absolute; inset: 6px 4px -4px; z-index: -1; background: #dee0e2; transform: rotate(.7deg); box-shadow: 0 2px 5px rgba(19, 19, 20, .4), 0 14px 30px rgba(19, 19, 20, .3); }
 .wood .wrap { position: relative; z-index: 0; }
@@ -104,45 +104,33 @@ section { position: relative; }
 .mac.far { transform: translate(calc(var(--m0) * (var(--wide) * -1 - 50 * var(--away))), calc(var(--m0) * 3)) scale(var(--away)); }
 .mac.near { transform: translateX(calc(var(--m0) * (var(--close) - var(--wide)))) scale(var(--z)); }
 .mac.near.sharp { --k: var(--z); left: calc(50% + var(--m0) * var(--close)); transform: none; transition: none; }
-.scene, .lid, .base { transform-style: preserve-3d; }
+.scene, .lid { transform-style: preserve-3d; }
 /* The model's see-through layers would catch clicks meant for the widget */
 .mac { pointer-events: none; } .widget { pointer-events: auto; }
 .scene { position: relative; transform: rotateZ(calc(var(--turn) * .24)) rotateX(calc(var(--tilt) * -1)) rotateY(var(--turn)); transform-origin: 50% 100%; }
-.lid { position: relative; padding: 1.5em 1.5em 2.1em; background: #0b0b0c; border-radius: 3em 3em .6em .6em; box-shadow: inset 0 0 0 .12em #2c2c2f; transform: rotateX(26deg); transform-origin: 50% 100%; }
+.lid { position: relative; padding: 1.5em 1.5em 2.1em; border-radius: 3em 3em .6em .6em; transform: rotateX(26deg); transform-origin: 50% 100%; }
 .js .lid { transform: rotateX(-38deg); transition: transform 1.7s var(--ease); }
-.js .open .lid { transform: rotateX(26deg); }
-.lid > i, .base > i { position: absolute; inset: 0; border-radius: inherit; background: #b4b5b9; transform: translateZ(calc(var(--n) * -.16em)); }
-.lid > i { inset: -.18em; background: #c3c4c8; } .lid > i:last-of-type { background: #e2e2e5; }
-.base { position: absolute; left: 0; top: calc(100% - .2em); width: 100em; height: 70.7em; border-radius: 3em; transform: rotateX(90deg); transform-origin: 50% 0; }
-.base img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; transform: translateZ(calc(var(--n, 0) * .1em)); }
-.base > i { background: #b9babe; } .base > i:nth-of-type(n+7) { background: #8d8e93; }
-/* The table lies just under the Mac; the Mac's shadow is part of its picture */
-.base .table { inset: auto; left: -140em; top: -45em; width: 380em; height: 190em; border-radius: 1em; transform: translateZ(-1.8em); }
-.base u { position: absolute; transform-origin: 0 0; }
-.base .edge { left: -140em; top: 145em; width: 380em; height: 8em; transform: translateZ(-1.8em) rotateX(-90deg); background: linear-gradient(rgba(255, 235, 210, .4), transparent 12%, rgba(40, 20, 8, .34)), url(assets/wood.webp) 0 0 / 190em 24em; }
-/* Under the top: a rail, four legs and a drawer unit. --x and --y are the front left corner. */
-.base .apron { left: -120em; top: 136em; width: 340em; height: 17em; transform: translateZ(-9.8em) rotateX(-90deg); background: linear-gradient(rgba(25, 12, 4, .72), rgba(35, 18, 8, .3)), url(assets/wood.webp) 0 40% / 190em 34em; }
-.base .leg, .base .side { left: var(--x); top: var(--y); width: 16em; height: 222em; transform: translateZ(-9.8em) rotateX(-90deg); background: linear-gradient(rgba(25, 12, 4, .6), rgba(35, 18, 8, .1) 14%, transparent 80%, rgba(25, 12, 4, .35)), linear-gradient(90deg, rgba(255, 235, 210, .2), transparent 14% 82%, rgba(30, 15, 5, .3)), url(assets/leg.webp) 0 0 / 100% 100%; }
-.base .side { transform: translateZ(-9.8em) rotateX(-90deg) rotateY(90deg); background: linear-gradient(rgba(20, 10, 4, .8), rgba(30, 15, 6, .5)), url(assets/leg.webp) 0 0 / 100% 100%; }
-.base .back { filter: brightness(.62); }
-.base .drawers { left: 104em; top: 133em; width: 110em; height: 216em; transform: translateZ(-9.8em) rotateX(-90deg); background: linear-gradient(rgba(25, 12, 4, .6), transparent 16%, transparent 80%, rgba(25, 12, 4, .3)), linear-gradient(rgba(20, 10, 4, .85) 0 1.4em, rgba(255, 235, 210, .3) 1.4em 2.2em, transparent 2.2em) 0 17em / 100% 66.4em, url(assets/front.webp) 0 17em / 100% 66.4em; }
-.base .drawers::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#59524b, #1d1916) 50% 31em / 34em 3.4em no-repeat, linear-gradient(#59524b, #1d1916) 50% 97.4em / 34em 3.4em no-repeat, linear-gradient(#59524b, #1d1916) 50% 163.8em / 34em 3.4em no-repeat; }
-.base .drawers + u { left: 104em; top: 133em; width: 130em; height: 216em; transform: translateZ(-9.8em) rotateX(-90deg) rotateY(90deg); background: linear-gradient(rgba(20, 10, 4, .8), rgba(30, 15, 6, .5)), url(assets/wood.webp) 0 0 / 190em 72em; }
-/* The floor is flat and lies behind the 3D desk */
-.floor { position: absolute; left: -400em; width: 900em; top: 172em; height: 300em; transform: rotate(-.8deg); background: linear-gradient(#e9ebed 0 6em, #9ca0a5 6em 6.5em, #d5d7d8 6.5em 11em, rgba(47, 48, 50, .55) 11em, rgba(47, 48, 50, .12) 24em, transparent 60em), url(assets/floor.webp) 50% 11em / 100% 290em, #999da2; }
-/* Shadows on the floor */
-.base .shade { left: -170em; top: -50em; width: 440em; height: 230em; transform: translateZ(-231.8em); background: radial-gradient(50% 50%, rgba(19, 19, 20, .5), rgba(19, 19, 20, .38) 50%, transparent); }
-.base .foot { left: calc(var(--x) - 10em); top: calc(var(--y) - 25em); width: 40em; height: 36em; transform: translateZ(-231.6em); background: radial-gradient(50% 50%, rgba(13, 13, 13, .6), rgba(13, 13, 13, .25) 50%, transparent); }
-/* Up close these are out of the picture */
-.mac.sharp :is(.floor, .edge, .apron, .leg, .side, .drawers, .drawers + u, .shade, .foot) { display: none; }
-.steam { position: absolute; left: var(--x); top: var(--y); width: 18em; height: 44em; margin: -44em 0 0 -9em; transform-origin: 50% 100%; transform: rotateX(-90deg) rotateY(calc(var(--turn) * -1)) rotateX(var(--tilt)) translateZ(27em); }
-.base .steam img { inset: auto; left: 2em; bottom: 13.500em; width: 13em; height: 28em; transform-origin: 50% 100%; opacity: 0; animation: steam 7.500s linear infinite; } .base .steam img + img { left: 4.500em; animation-delay: -2.500s; } .base .steam img + img + img { left: .5em; animation-delay: -5s; }
+.js .open .lid { transform: rotateX(26deg); } .js .lid.drawn { background: #08080a; box-shadow: 0 0 0 .3em #cdd1d4; }
+/* The desk is a set of real photographs, taken from the page's own camera; the Mac's screen stays live on top. Made in studio/ */
+.photo { position: absolute; inset: 0; pointer-events: none; }
+.photo img, .photo canvas, .mac::before { position: absolute; display: block; max-width: none; height: auto; }
+/* A blurred first glimpse lies on top until the pictures are ready, then clears */
+.js .mac::before { z-index: 9; transition: opacity .7s, visibility 0s .7s; } .js .mac.ready::before { opacity: 0; visibility: hidden; }
+.mac::before { content: ""; pointer-events: none; left: -300em; top: -60em; width: 760em; height: 470em; background: url(data:image/webp;base64,UklGRiQDAABXRUJQVlA4WAoAAAAQAAAAXgAAOgAAQUxQSEEAAAARR6AmAJA2zaYAqAX8tkZERBv/9nSCqti2qfvErwoqqKCCCiqoIPsOYCL6PwGC73QddJt0X/TY9Dz0cun10dv/CgBWUDggvAIAAJAUAJ0BKl8AOwA+YSaPRSQiIRipPuRABgSxgGPk2h6HWd9TO3LZr/QZMan2ssUkhrb/hsdrhtKEkljXDpjQOAt9NfxoKX/Gf5YQ+s9rs0nYC03vQGNaPOFDpdfSBI3eWDh8p2Peuwi5HAxp+ryUfTfAjzggmVrG7bV/qiM9DmowMiPbLU6/jbiaj/9WuUiWOoFA5f//16+j+9ph6zVuFJtwg62iAxq6bCx1zdsAAP7+7P0tVMJSlDnmoTij6wBw8OXnhder3hUJSRJUZFuhfQis+/Olotzc95tiMnvnO3tJbIbVsvFAy32JozYt8lmzxoixBPsEeLDZ1nGp93AtbyqkTHFjNSQizg0ZQdGZ9CV4Ji5SuXlBo5f8Tl0z0wUWN1EAd4qGoMIYoKvhp15B/GZpIXVsCAyNjBYhHBNfBEcjK6pvRJPPn3qVT3DA9rBnDapV9DbkIg2BaUSQbzYUqj35dS1D5WMFMpxI/tQwlTGOgfr8gNsogw2OnQlowPeytuA46ljPlrxgH3+mkNHqzgh1d6tEXg9Rj6Fj7Ucm0URFl3NquPgNzzS45HoQxuIfpM+uUbnUM01Fcmi6/DLujm2LiV7C7Qw+1JUB2TMlalLryIrjXw8Hl3qzV1xKidgNi65uA+XnqPt7Ej2qJ1XbpCk6ibimQtG4qGZ4rrHpqGXd7jPT1QTdWlPjmGRE5T59bN4fbQh2iydy9nsysi16WIz+GkQjf9Rbx7piRNasVl9iIdBM7P5/RqRWXugIQFkGIwhbFRvt5jCyXHxE3Werojiwg72UfDeXhGH6GqdJwPJ1bjqaBLxNrGpKcFPyERMLO74SFiQwI+KL0cPBCN9x/dqHhao1PjT4IjGflmvlHRZFvPZtQK92OhD7bs8jA/HkRU70VBtXRFsmvFv0eWLT+OJDv3m8gWQwfgmgAAA=) 0 0 / 100% 100%; transition: opacity .3s .6s; } .photo:has(.far-view.on)::before { opacity: 0; }
+.far-view { left: -300em; top: -60em; width: 760em; } .mid-view { left: -95em; top: -24em; width: 287em; } .near-view { left: -22em; top: -14em; width: 190em; }
+.photo .opening { position: absolute; left: -14em; top: -14em; width: 344em; height: 130em; overflow: hidden; } .photo .opening img { left: 0; top: 0; width: 100%; opacity: 1; } .photo .opening canvas { left: 0; top: 0; width: 900%; height: 800%; }
+.js .photo > picture img, .js .photo > img { opacity: 0; transition: opacity .6s; } .js .photo .far-view { transition: none; } .js .photo .on.on { opacity: 1; }
+/* While the camera moves, these flat surfaces show the desk instead (assets/camera.js) */
+.move { position: absolute; inset: 0; opacity: 0; pointer-events: none; } .move > * { position: absolute; display: block; max-width: none; will-change: transform; } .moving .move { opacity: 1; } .moving .photo { visibility: hidden; }
+.js .photo .near-view { transition: opacity .9s .15s; } .js .mac:not(.near) .near-view { opacity: 0; }
+.js .mac:not(.ready) .scene, .js .mac:not(.ready) .steam { opacity: 0; } .steam { transition: opacity .6s; }
+.steam { position: absolute; left: 104em; top: 17em; width: 24em; height: 38em; }
+.steam img { position: absolute; left: 5.500em; bottom: 2.300em; width: 13em; height: 28em; transform-origin: 50% 100%; opacity: 0; animation: steam 7.500s linear infinite; } .steam img + img { left: 8em; animation-delay: -2.500s; } .steam img + img + img { left: 4em; animation-delay: -5s; }
 @keyframes steam { 0% { opacity: 0; transform: translateY(5em) scale(.8, .55); } 25% { opacity: .85; } 60% { opacity: .55; } 100% { opacity: 0; transform: translateY(-5em) scale(1.35, 1.1); } }
 .held .steam img { animation-play-state: paused; }
-/* Things that stand on the table: flat pictures turned to the camera. --x and --y are the spot, --s the size. */
-.base .thing { inset: auto; left: var(--x); top: var(--y); width: var(--s); height: auto; margin: calc(var(--s) * var(--h) * -1) 0 0 calc(var(--s) * var(--w) * -1); transform-origin: calc(var(--w) * 100%) var(--o); transform: rotateX(-90deg) rotateY(calc(var(--turn) * -1)) rotateX(var(--tilt)) translateZ(calc(var(--s) * .62)); }
 /* The desktop */
 .screen { position: relative; display: flex; flex-direction: column; aspect-ratio: 16 / 10; border-radius: 1.7em 1.7em .4em .4em; overflow: hidden; background: #2a5c8f url(assets/wallpaper.svg) center / cover; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: #f2f3f5; }
+.screen::after { content: ""; position: absolute; inset: 0; z-index: 90; pointer-events: none; background: linear-gradient(118deg, rgba(235, 243, 255, .075), rgba(235, 243, 255, .02) 32%, transparent 46%); }
 .bar { position: relative; display: flex; justify-content: space-between; align-items: center; height: 2.8em; padding: 0 1.6em; flex: none; z-index: 5; background: rgba(10, 25, 50, .22); }
 .bar div { display: flex; align-items: center; gap: 1.7em; } .bar span, .bar b { font-size: 1.3em; line-height: 1; white-space: pre; } .bar b { font-weight: 700; } .bar span { font-weight: 500; } .bar svg { height: 1.25em; width: auto; } .bar .apple { height: 1.55em; margin-top: -.15em; }
 .bar::after { content: ""; position: absolute; left: 50%; top: 0; width: 13em; height: 2.3em; margin-left: -6.5em; background: #0b0b0c; border-radius: 0 0 .9em .9em; }
@@ -158,7 +146,7 @@ section { position: relative; }
 .dock .hop { animation: hop .7s var(--ease); } @keyframes hop { 40% { transform: translateY(-1.6em); } }
 .dock img { max-width: none; width: 118%; height: 118%; margin: -9%; }
 /* The story on the screen: the app window, the right-click menu, the widget gallery and the pointer */
-.win { position: absolute; z-index: 3; left: calc((var(--v) - var(--ww)) / 2); --ww: 73em; top: 3.8em; width: var(--ww); aspect-ratio: 2360 / 1560; border-radius: 1.5em; overflow: hidden; background: rgba(38, 48, 62, .8); box-shadow: 0 0 0 1px rgba(255, 255, 255, .2), 0 2em 5em rgba(0, 0, 0, .5); transform-origin: 62% 108%; transition: transform .5s var(--ease), opacity .35s; }
+.win { position: absolute; z-index: 3; left: calc((var(--v) - var(--ww)) / 2); --ww: 73em; top: 3.8em; width: var(--ww); aspect-ratio: 2360 / 1560; border-radius: 1.5em; overflow: hidden; background: rgba(38, 48, 62, .8); box-shadow: 0 0 0 1px rgba(255, 255, 255, .2), 0 2em 5em rgba(0, 0, 0, .5); transform-origin: 62% 108%; transition: transform .55s cubic-bezier(.32, .08, .12, 1), opacity .3s; }
 .win img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .3s; } .win img:not(.on) { opacity: 0; }
 .win b { position: absolute; top: 1.3em; width: 1.05em; height: 1.05em; border-radius: 50%; background: #ff5f57; left: 1.3em; } .win b + b { left: 3em; background: #febc2e; } .win b + b + b { left: 4.700em; background: #28c840; }
 .win.off { opacity: 0; transform: scale(.12); pointer-events: none; }
@@ -175,8 +163,8 @@ section { position: relative; }
 .mini::before { content: ""; border-radius: .7em; background: var(--steel) url(assets/startups.svg) center / cover; } .mini i { height: .5em; border-radius: 1em; background: rgba(255, 255, 255, .8); } .mini i + i { width: 70%; background: rgba(255, 255, 255, .4); }
 .mini.m, .mini.x { grid-template: 1fr .5em .5em 1fr / 1fr 1fr; } .mini.m::before, .mini.x::before { grid-row: 1 / 5; } .mini.m i, .mini.x i { grid-column: 2; grid-row: 2; } .mini.m i + i, .mini.x i + i { grid-row: 3; }
 .mini.m { width: 15em; height: 7.500em; } .mini.l { width: 12em; height: 12.500em; } .mini.x { width: 20em; height: 10em; }
-.ghost { position: absolute; z-index: 5; left: 0; top: 0; margin: 0; pointer-events: none; transition: all .95s var(--ease); }
-.cursor { position: absolute; z-index: 7; left: 0; top: 0; width: 2.200em; pointer-events: none; transition: transform .9s cubic-bezier(.4, 0, .2, 1), opacity .3s; filter: drop-shadow(0 .15em .2em rgba(0, 0, 0, .5)); }
+.ghost { position: absolute; z-index: 5; left: 0; top: 0; margin: 0; pointer-events: none; transform-origin: 0 0; transition: transform .95s var(--ease), opacity .95s var(--ease); }
+.cursor { position: absolute; z-index: 7; left: 0; top: 0; width: 2.200em; pointer-events: none; transition: transform var(--trip, .9s) cubic-bezier(.33, 0, .14, 1), translate var(--trip, .9s) cubic-bezier(.5, .04, .22, 1), opacity .3s; filter: drop-shadow(0 .15em .2em rgba(0, 0, 0, .5)); }
 .cursor svg { display: block; width: 100%; transition: transform .12s; transform-origin: 0 0; } .cursor.press svg { transform: scale(.8); }
 .stage .wrap { position: relative; }
 
@@ -255,19 +243,20 @@ details[open] summary::after { transform: rotate(45deg); }
 summary:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .18em; }
 details p { padding: 0 44px 22px 0; max-width: 40em; }
 
-/* Makers, then the foot of the wall and the floor */
-.makers { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px clamp(28px, 5vw, 72px); padding-top: 30px; border-top: 1px solid var(--line); }
-.makers .head { font-size: clamp(2.3rem, 4.6vw, 4rem); } .makers a { font: 600 1rem/1.3 var(--sans); }
-#questions { padding-bottom: clamp(40px, 5vw, 72px); } #makers { padding-bottom: clamp(48px, 6vw, 84px); }
-footer { border-top: 22px solid #f7fafc; box-shadow: inset 0 1px 0 #9ca0a5, inset 0 14px 22px -8px #000, 0 -1px 0 #b0b2b3; background: #1b1c1c; color: var(--paper); padding: 40px 0 44px; }
-footer .wrap { display: flex; justify-content: space-between; gap: 18px 40px; flex-wrap: wrap; }
-footer .small { color: #c6c8ca; max-width: 36em; }
-footer nav { display: flex; gap: 10px 24px; flex-wrap: wrap; font: 600 .95rem/1.4 var(--sans); }
-footer :focus-visible { outline-color: var(--steel); box-shadow: none; }
+/* The last lines of the paper */
+#questions { padding-bottom: clamp(64px, 8vw, 116px); }
+footer { padding-bottom: 48px; font: 500 1rem/1.5 var(--sans); }
+footer .wrap > div { border-top: 1px solid var(--ink); padding-top: 26px; display: flex; justify-content: space-between; align-items: baseline; gap: 22px 48px; flex-wrap: wrap; }
+footer p { margin: 0; color: var(--soft); } footer p + p { margin-top: 14px; }
+footer a { color: var(--ink); text-decoration: none; } footer a:hover { text-decoration: underline; }
+footer .by { font-size: clamp(1.4rem, 2.1vw, 1.8rem); line-height: 1.3; letter-spacing: -.01em; }
+footer .by a { font-weight: 800; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--steel); text-decoration-thickness: 3px; text-underline-offset: .22em; } footer .by a:hover { text-decoration-color: var(--ink); }
+footer nav { display: flex; gap: 8px 32px; flex-wrap: wrap; }
 
 /* On smaller pages the camera goes closer to the widgets on the left */
+@media (min-width: 1601px) { .far-view { left: -560em; width: 1230em; } }
 @media (max-width: 1180px) { .desk { --m0: calc(100vw / 146); } .mac { --wide: -50; --close: -72.5; --away: .29; } }
-@media (max-width: 1000px) { .mac { --z: 2.26; --close: -73.5; } .mac.sharp .base { display: none; } }
+@media (max-width: 1000px) { .mac { --z: 2.26; --close: -73.5; } }
 @media (max-width: 960px) {
   .mast nav a:not(.keep) { display: none; }
   .hero, .app, .own, .qa { grid-template-columns: minmax(0, 1fr); }
@@ -281,17 +270,17 @@ footer :focus-visible { outline-color: var(--steel); box-shadow: none; }
   .paper > div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); margin-top: 20px; padding-top: 20px; }
 
 
-  .makers .small { width: 100%; }
   .story-steps { grid-template-columns: 1fr 1fr; gap: 20px 20px; }
   /* On a phone the whole Mac is small; up close, its right side runs off the page. */
   .desk { --m0: calc(100vw / 112); }
+  .far-view { left: -184em; top: -50em; width: 468em; } .mid-view { left: -14em; top: -14em; width: 132em; } .near-view { display: none !important; }
   .mac { --turn: 0deg; --z: 3.8; --close: -64.4; --away: .245; } .cursor { width: 4em; } .near .cursor { width: 1.7em; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .js .lid { transform: rotateX(26deg); }
   * { transition: none !important; animation: none !important; }
-  .base .steam img { opacity: .5; }
+  .steam img { opacity: .5; }
 }
 </style>
 </head>
@@ -314,9 +303,9 @@ footer :focus-visible { outline-color: var(--steel); box-shadow: none; }
           <div class="film"><button id="play" type="button">Pause video</button><button id="cam" type="button">Look closer</button></div>
         </div>
       </div>
-      <div class="desk"><div class="mac far" id="mac"><u class="floor"></u><div class="scene">
-      <div class="base" aria-hidden="true"><i style="--n:10"></i><i style="--n:9"></i><i style="--n:8"></i><i style="--n:7"></i><i style="--n:6"></i><i style="--n:5"></i><i style="--n:4"></i><i style="--n:3"></i><i style="--n:2"></i><i style="--n:1"></i><img class="table" src="assets/table.webp" alt=""><u class="edge"></u><u class="shade"></u><u class="foot" style="--x:-134em;--y:-23em"></u><u class="foot" style="--x:-134em;--y:139em"></u><u class="foot" style="--x:218em;--y:-23em"></u><u class="foot" style="--x:218em;--y:139em"></u><u class="side back" style="--x:-118em;--y:-23em"></u><u class="leg back" style="--x:-134em;--y:-23em"></u><u class="side back" style="--x:218em;--y:-23em"></u><u class="leg back" style="--x:218em;--y:-23em"></u><u class="side" style="--x:-118em;--y:139em"></u><u class="leg" style="--x:-134em;--y:139em"></u><u class="side" style="--x:218em;--y:139em"></u><u class="leg" style="--x:218em;--y:139em"></u><u class="apron"></u><u class="drawers"></u><u></u><img src="assets/deck.webp" alt=""><img src="assets/caps.webp" alt="" style="--n:1.5"><img src="assets/keys.webp" alt="" style="--n:3"><img class="thing" src="assets/pin.webp" alt="" style="--x:-12.6em;--y:45.5em;--s:9em;--w:.4167;--h:.6373;--o:67.65%"><img class="thing" src="assets/pin-dark.webp" alt="" style="--x:-8.8em;--y:67.8em;--s:9em;--w:.4167;--h:.6373;--o:67.65%"><img class="thing" src="assets/pin.webp" alt="" style="--x:113.4em;--y:76.6em;--s:9em;--w:.4167;--h:.6373;--o:67.65%"><img class="thing" src="assets/mug.webp" alt="" style="--x:113em;--y:6em;--s:41em;--w:.3608;--h:.5464;--o:69.74%"><span class="steam" style="--x:113em;--y:6em"><img src="assets/steam-1.webp" alt=""><img src="assets/steam-2.webp" alt=""><img src="assets/steam-3.webp" alt=""></span></div>
-      <div class="lid"><i style="--n:5"></i><i style="--n:4"></i><i style="--n:3"></i><i style="--n:2"></i><i style="--n:1"></i><div class="screen">
+      <div class="desk"><div class="mac far" id="mac"><div class="photo" aria-hidden="true"><picture><source media="(max-width: 600px)" srcset="assets/desk-far-phone.webp"><source media="(min-width: 1601px)" srcset="assets/desk-far-wide.webp"><img class="far-view" src="assets/desk-far.webp" alt="" fetchpriority="high"></picture><picture><source media="(max-width: 600px)" srcset="assets/desk-mid-phone.webp"><img class="mid-view" src="assets/desk-mid.webp" alt="" fetchpriority="low"></picture></div>
+      <div class="scene">
+      <div class="lid"><div class="screen">
       <div class="bar" aria-hidden="true"><div><svg class="apple" viewBox="2 0 20 24" fill="currentColor"><path d="M17.050 12.540c-.03-2.850 2.330-4.220 2.430-4.280-1.320-1.940-3.380-2.200-4.120-2.230-1.750-.18-3.420 1.030-4.310 1.030-.89 0-2.260-1-3.710-.98-1.910.03-3.670 1.110-4.650 2.820-1.980 3.440-.51 8.530 1.420 11.320.95 1.370 2.080 2.900 3.560 2.850 1.430-.06 1.970-.92 3.690-.92 1.730 0 2.210.92 3.720.89 1.540-.03 2.510-1.390 3.450-2.770 1.090-1.590 1.540-3.130 1.560-3.210-.03-.01-3-1.150-3.040-4.520zM14.220 4.170c.79-.95 1.320-2.280 1.170-3.600-1.130.05-2.510.76-3.320 1.700-.73.84-1.370 2.190-1.200 3.480 1.270.1 2.560-.64 3.350-1.580z"/></svg><b id="front">Finder</b><span class="far">File</span><span class="far">Edit</span><span class="far">View</span><span class="far">Go</span><span class="far">Window</span><span class="far">Help</span></div><div><svg viewBox="0 0 28 13"><rect x=".6" y=".6" width="23" height="11.800" rx="3.400" fill="none" stroke="currentColor" opacity=".55"/><rect x="2.300" y="2.300" width="16" height="8.400" rx="1.900" fill="currentColor"/><path d="M25.200 4.500v4c1-.3 1.600-1.100 1.600-2s-.6-1.700-1.600-2z" fill="currentColor" opacity=".55"/></svg><svg viewBox="0 0 18 13" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round"><path d="M1.500 4.700a10.600 10.600 0 0 1 15 0M4.300 7.600a6.600 6.600 0 0 1 9.400 0"/><circle cx="9" cy="10.900" r=".8" fill="currentColor"/></svg><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"><circle cx="6" cy="6" r="4.600"/><path d="m9.500 9.500 3.300 3.300"/></svg><svg viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.500"><rect x=".9" y=".9" width="16.200" height="5" rx="2.500"/><rect x=".9" y="8.100" width="16.200" height="5" rx="2.500"/><circle cx="4" cy="3.400" r="1.300" fill="currentColor"/><circle cx="14" cy="10.600" r="1.300" fill="currentColor"/></svg><span id="clock"></span></div></div>
       <div class="space"><div class="widget x" role="group">
         <div class="whead"><div><b>Today in AI</b><span class="wnew"></span></div><div class="cats"></div></div>
@@ -391,16 +380,15 @@ footer :focus-visible { outline-color: var(--steel); box-shadow: none; }
         <details><summary>Which AI services can I use?</summary><p>Gemini, Groq, OpenAI, Claude, OpenRouter, Grok, DeepSeek and Mistral, or a model on your own computer through Ollama.</p></details>
     </div></div>
   </section>
-
-  <section id="makers" class="wrap">
-    <div class="makers"><p class="small">Made by</p><p class="head">Yahesh M</p><p class="head">Ritanya B</p><a href="https://github.com/yaheshmaheshwaran">Yahesh on GitHub</a></div>
-  </section>
 </main>
 
-<footer><div class="wrap">
-  <p class="small">Eosyn is released under the MIT License. Stories belong to their original publishers.</p>
+<footer><div class="wrap"><div>
+  <div>
+    <p class="by">Made by <a href="https://github.com/yaheshmaheshwaran" aria-label="Yahesh M on GitHub">Yahesh M</a> and <a href="https://github.com/ritannyaa" aria-label="Ritanya B on GitHub">Ritanya B</a></p>
+    <p>Eosyn is released under the MIT License. Stories belong to their original publishers.</p>
+  </div>
   <nav aria-label="More"><a href="https://github.com/yaheshmaheshwaran/Eosyn">Source code</a><a href="https://github.com/yaheshmaheshwaran/Eosyn/releases">All versions</a><a href="preview/">Read the news online</a></nav>
-</div></footer>
+</div></div></footer>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -423,8 +411,74 @@ $("date").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long"
 const windows = /win/i.test(navigator.userAgentData?.platform || navigator.platform || "");
 document.querySelector(`.get [data-os=${windows ? "win" : "mac"}]`).classList.add("main");
 
-// The Mac opens when part of it is in view.
-new IntersectionObserver((all, o) => all.forEach(e => { if (e.isIntersecting) { e.target.classList.add("open"); o.disconnect(); } }), { threshold: .25 }).observe($("mac"));
+// The Mac opens when its pictures are ready and part of it is in view.
+{
+  const mac = $("mac"), lid = mac.querySelector(".lid"), photo = mac.querySelector(".photo"), [far, mid] = photo.querySelectorAll("img"), small = matchMedia("(max-width: 600px)").matches;
+  const show = img => img.decode().catch(() => {}).then(() => img.classList.add("on"));
+  const limit = (job, ms) => Promise.race([job, new Promise((_, no) => setTimeout(no, ms))]);
+  const near = () => { if (small) return; const n = el("img", "near-view"); n.alt = ""; n.src = "assets/desk-near.webp"; photo.append(n); show(n); };
+  const opened = () => { mac.classList.add("opened"); near(); };
+  // While the lid opens, the desk behind it is one still picture; only the lid turns, and its soft shadow with it, a degree at a time.
+  const strip = el("i", "opening"), sheet = el("canvas"), behind = new Image(), shadow = new Image(), swing = [0, 0.003, 0.0161, 0.0421, 0.081, 0.132, 0.1935, 0.2634, 0.3393, 0.4188, 0.4996, 0.5793, 0.6557, 0.7269, 0.7914, 0.8477, 0.8951, 0.9331, 0.9617, 0.9813, 0.9931, 1.0039, 1.0129, 1.0088, 1.0009, 0.9969, 0.9966, 0.9982, 1];
+  const turn = () => {
+    const time = 2000, angle = u => { const i = Math.min(swing.length - 2, Math.floor(u * (swing.length - 1))), f = u * (swing.length - 1) - i; return -38 + 64 * (swing[i] + (swing[i + 1] - swing[i]) * f); };
+    const at = u => { const n = Math.max(0, Math.min(66, Math.round(angle(u) + 38))); return `translate(${-(n % 9) / .09}%, ${-Math.floor(n / 9) / .08}%)`; }, steps = [{ transform: at(0), offset: 0 }];
+    for (let i = 1; i <= 1000; i++) { const now = at(i / 1000), was = steps.at(-1).transform; if (now !== was) steps.push({ transform: was, offset: i / 1000 }, { transform: now, offset: i / 1000 }); }
+    steps.push({ transform: at(1), offset: 1 }); lid.style.transition = "none"; mac.classList.add("open"); // the blur clears first
+    const how = { duration: time, delay: 450, fill: "both" }, a = lid.animate(swing.map(v => ({ transform: `rotateX(${-38 + 64 * v}deg)` })), how), b = sheet.animate(steps, how);
+    a.finished.then(() => { opened(); a.cancel(); strip.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: "both" }).finished.then(() => { b.cancel(); strip.remove(); lid.classList.remove("drawn"); }); });
+  };
+  show(mid);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) show(far).then(() => { mac.classList.add("ready", "open"); opened(); });
+  else {
+    const tail = small ? "-phone" : ""; behind.src = `assets/desk-behind${tail}.webp`; shadow.src = `assets/desk-shadow${tail}.webp`; behind.alt = "";
+    const both = Promise.all([behind.decode(), shadow.decode()]); both.catch(() => {}); const first = limit(show(far), 12000).catch(() => {});
+    first.then(() => limit(both, 2500)).then(() => {
+      const w = shadow.naturalWidth / 6, h = shadow.naturalHeight / 6, g = sheet.getContext("2d"); sheet.width = w * 9; sheet.height = h * 8; g.globalCompositeOperation = "lighter";
+      for (let n = 0; n < 67; n++) for (const k of n % 2 ? [(n - 1) / 2, (n + 1) / 2] : [n / 2]) { g.globalAlpha = n % 2 ? .5 : 1; g.drawImage(shadow, k % 6 * w, Math.floor(k / 6) * h, w, h, n % 9 * w, Math.floor(n / 9) * h, w, h); }
+      strip.append(behind, sheet); photo.append(strip); lid.classList.add("drawn"); mac.classList.add("ready");
+      new IntersectionObserver((all, o) => all.forEach(e => { if (e.isIntersecting) { o.disconnect(); turn(); } }), { threshold: .25 }).observe(mac);
+    }).catch(() => { lid.style.transition = "none"; mac.classList.add("ready", "open"); opened(); });
+  }
+}
+
+// Steam from the coffee: soft vapour that rises and pulls apart. It waits when the video is paused.
+{
+  const box = el("canvas", "steam"), still = matchMedia("(prefers-reduced-motion: reduce)").matches; box.width = 300; box.height = 475; box.setAttribute("aria-hidden", "true"); $("mac").append(box);
+  const drawn = () => { const d = el("div", "steam"); d.setAttribute("aria-hidden", "true"); for (const n of [1, 2, 3]) { const i = el("img"); i.src = `assets/steam-${n}.webp`; i.alt = ""; d.append(i); } box.replaceWith(d); };
+  const gl = box.getContext("webgl", { premultipliedAlpha: true, antialias: false, powerPreference: "low-power" });
+  const make = (type, text) => { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); return s; };
+  const start = () => {
+    const p = gl.createProgram();
+    gl.attachShader(p, make(gl.VERTEX_SHADER, "attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}"));
+    gl.attachShader(p, make(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 v;uniform float t;
+float r(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(r(i),r(i+vec2(1.,0.)),f.x),mix(r(i+vec2(0.,1.)),r(i+1.),f.x),f.y);}
+float b(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n(p);p=p*2.03+7.1;a*=.5;}return s/.94;}
+void main(){
+  float h=v.y,x=(v.x-.5)*1.26,y=h*2.,s=t*.2;
+  x+=(b(vec2(y*.9-s*1.1,2.3+s*.12))-.5)*.75*h+(b(vec2(y*2.6-s*2.1,9.1))-.5)*.22*h;
+  float w=mix(.15,.31,h),body=exp(-x*x/(w*w));
+  vec2 c=vec2(x*3.2,y*.95-s*1.35);c+=.55*vec2(b(c*1.3+vec2(3.1,s*.5))-.5,b(c*1.3+vec2(8.7,-s*.4))-.5);
+  float q=b(c+vec2(1.5*b(vec2(x*2.,y*1.1-s*1.5)),0.)),q2=b(c*2.1+vec2(5.2,-s*.9)),lit=b(c+vec2(1.5*b(vec2(x*2.,y*1.1-s*1.5))-.16,.1));
+  float sheet=pow(1.-abs(2.*q-1.),6.),thread=pow(1.-abs(2.*q2-1.),9.)*(1.-h),haze=b(vec2(x*2.2,y*.8-s*1.2)+4.);
+  float a=body*(sheet*.8+thread*.3+haze*haze*.32)*smoothstep(.045,.17,h)*pow(max(0.,1.-h),1.15)*smoothstep(0.,.12,v.x)*smoothstep(1.,.88,v.x);
+  float sun=.86+.9*clamp(lit-q+.1,0.,.3); // the side towards the window is brighter
+  a=min(a*.85,.7);gl_FragColor=vec4(min(vec3(sun)*vec3(1.,.99,.97),1.)*a,a);
+}`));
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return drawn();
+    gl.useProgram(p); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const a = gl.getAttribLocation(p, "a"), time = gl.getUniformLocation(p, "t"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    let t = 20, last = 0, seen = true, on = false;
+    const frame = now => {
+      on = false; if (!$("mac").classList.contains("held")) t += Math.min(now - last, 60) / 1000; last = now;
+      gl.uniform1f(time, t); gl.drawArrays(gl.TRIANGLES, 0, 3); if (!still) go();
+    };
+    const go = () => { if (seen && !on) { on = true; requestAnimationFrame(frame); } };
+    new IntersectionObserver(all => { seen = all.at(-1).isIntersecting; if (!still) go(); }).observe(box); go();
+  };
+  if (gl) start(); else drawn();
+}
 const tick = () => { const d = new Date(); $("dday").textContent = d.getDate(); $("clock").textContent = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "") + "  " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
 tick(); setInterval(tick, 10000);
 
@@ -501,13 +555,17 @@ function widgets(items) {
   const off = (e, yes) => e.classList.toggle("off", yes), shot = n => shots.forEach((s, k) => s.classList.toggle("on", k === n));
   const label = () => { $("play").textContent = playing ? "Pause video" : done ? "Play again" : "Play video"; $("mac").classList.toggle("held", !playing && !done); };
   // The camera moves by resizing the picture: "far" is the whole desk, "" the Mac, "near" its widgets. Up close, the Mac is then drawn at that size.
+  let filmed = null;
   const look = view => {
     const m = $("mac"), is = c => m.classList.contains(c); $("cam").textContent = view === "near" ? "See the whole desk" : "Look closer";
+    const was = is("near") ? "near" : is("far") ? "far" : ""; if (filmed && is("opened")) { if (was !== view) filmed.go(view, was); return; }
     if (view === "near") { if (!is("near")) { m.classList.remove("far"); m.classList.add("near"); if (still) m.classList.add("sharp"); } return; }
     if (is("near")) { m.style.transition = "none"; m.classList.remove("sharp"); m.offsetWidth; m.style.transition = ""; m.classList.remove("near"); }
     m.classList.toggle("far", view === "far");
   };
   $("mac").addEventListener("transitionend", e => { if (e.target === $("mac") && e.propertyName === "transform") $("mac").classList.toggle("sharp", $("mac").classList.contains("near")); });
+  // The filmed camera move comes once the Mac is open; until then, or without it, the picture simply zooms.
+  if (!still && !navigator.connection?.saveData) { const get = () => { if ($("mac").classList.contains("opened")) import("./assets/camera.js").then(c => c.camera($("mac"), matchMedia("(max-width: 600px)").matches)).then(c => { filmed = $("mac").filmed = c; }).catch(() => {}); else setTimeout(get, 150); }; get(); }
   $("cam").onclick = () => look($("mac").classList.contains("near") ? "far" : "near");
   function set({ app = false, menu = false, gallery = false, widget = false, step = 0, page = 0, view = step === 3 ? "near" : "" }) {
     off($("win"), !app); off($("menu"), !menu); off($("gallery"), !gallery); all.forEach(b => off(b, !widget)); shot(page); $("icon").classList.toggle("running", app || step > 0);
@@ -519,7 +577,9 @@ function widgets(items) {
   const at = (e, x = .5, y = .5) => { let l = e.offsetWidth * x, t = e.offsetHeight * y; for (let n = e; n && n !== screen; n = n.offsetParent) { l += n.offsetLeft; t += n.offsetTop; } return [l, t]; };
 
   // The pointer is placed in the Mac's own units, so it stays put when the Mac changes size
-  const point = (l, t) => { const c = $("cursor"), em = parseFloat(getComputedStyle(c).fontSize); c.style.transform = `translate(${l / em}em, ${t / em}em)`; };
+  const point = (l, t) => { const c = $("cursor"), em = parseFloat(getComputedStyle(c).fontSize); const far = Math.hypot(l - (c.at?.[0] ?? l), t - (c.at?.[1] ?? t)) / em;
+    // Across and down run at slightly different speeds, so the path bends as a hand's does; short trips are quicker
+    c.at = [l, t]; c.style.setProperty("--trip", `${Math.min(.95, .5 + far / 60).toFixed(2)}s`); c.style.transform = `translateX(${l / em}em)`; c.style.translate = `0 ${t / em}em`; };
 
   async function film(from) {
     const me = ++run, live = () => { if (me !== run) throw "stopped"; };
@@ -551,8 +611,8 @@ function widgets(items) {
           if (!first) { off($("gallery"), false); await wait(350); }
           await go(card, .5, .5, first ? 1000 : 700); $("cursor").classList.add("press"); await wait(150); first = false;
           const ghost = card.cloneNode(true), [l, t] = at(card, 0, 0);
-          ghost.classList.add("ghost"); Object.assign(ghost.style, { transform: `translate(${l}px, ${t}px)`, width: card.offsetWidth + "px", height: card.offsetHeight + "px" }); screen.append(ghost); ghost.offsetWidth; await wait(60);
-          const [wl, wt] = at(box, 0, 0), [cl, ct] = at(box); Object.assign(ghost.style, { transform: `translate(${wl}px, ${wt}px)`, width: box.offsetWidth + "px", height: box.offsetHeight + "px", borderRadius: getComputedStyle(box).borderRadius });
+          ghost.classList.add("ghost"); Object.assign(ghost.style, { transform: `matrix(1, 0, 0, 1, ${l}, ${t})`, width: card.offsetWidth + "px", height: card.offsetHeight + "px" }); screen.append(ghost); ghost.offsetWidth; await wait(60);
+          const [wl, wt] = at(box, 0, 0), [cl, ct] = at(box); Object.assign(ghost.style, { transform: `matrix(${box.offsetWidth / card.offsetWidth}, 0, 0, ${box.offsetHeight / card.offsetHeight}, ${wl}, ${wt})` });
           point(cl, ct); off($("gallery"), true); await wait(800);
           off(box, false); ghost.style.opacity = 0; $("cursor").classList.remove("press"); await wait(550); ghost.remove();
         }
