@@ -1,16 +1,16 @@
 {
-  "fps": 24, "frames": 1152, "bpm": 80, "bar": 72, "beat": 18,
-  "scenes": {"ink": 0, "noise": 144, "light": 360, "reveal": 432, "choose": 576, "read": 648, "fresh": 792, "widget": 864, "sign": 936, "end": 1152},
+  "fps": 24, "frames": 1224, "bpm": 80, "bar": 72, "beat": 18,
+  "scenes": {"ink": 0, "noise": 144, "light": 360, "reveal": 432, "choose": 576, "read": 648, "fresh": 792, "widget": 864, "sign": 936, "end": 1224},
   "cues": {"first_page": 108, "sunrise": 360, "lift": 432, "lid_start": 440, "lid_end": 480, "first_in": 480, "last_in": 540,
            "switch": [594, 612, 630], "more": 684, "sweep": [792, 852], "refresh": 816, "fresh_in": 834,
-           "close": 866, "widgets": [882, 891, 900, 909], "shadow": [954, 1026], "mark": 1026, "line2": 1062, "logo_sound": 1026},
+           "close": 866, "widgets": [882, 891, 900, 909], "shadow": [954, 1026], "mark": 1026, "tagline": 1044, "line2": 1062, "web": 1080, "credit": 1098, "logo_sound": 1026},
   "captions": [
     {"in": 36, "out": 100, "at": "l t", "text": "Every day,\nAI makes the news."},
     {"in": 216, "out": 306, "at": "l t", "text": "All of it.\nAll at once."},
-    {"in": 532, "out": 580, "at": "l m", "ink": 1, "text": "Thirty sources.\nOne app."},
-    {"in": 594, "out": 644, "at": "l m", "ink": 1, "text": "Only what\nyou care about."},
-    {"in": 668, "out": 772, "at": "l m s", "ink": 1, "text": "Short first.\nMore when\nyou want it."},
-    {"in": 798, "out": 856, "at": "r t", "ink": 1, "text": "Fresh every\nthree hours."},
+    {"in": 530, "out": 565, "at": "l m", "ink": 1, "text": "Thirty sources.\nOne app."},
+    {"in": 594, "out": 634, "at": "l m s", "ink": 1, "text": "Only what\nyou care\nabout."},
+    {"in": 690, "out": 748, "at": "l m s", "ink": 1, "text": "Short first.\nMore when\nyou want it."},
+    {"in": 800, "out": 838, "at": "r t", "ink": 1, "text": "Fresh every\nthree hours."},
     {"in": 876, "out": 932, "at": "l b", "text": "On your Mac desktop, too."}
   ]
 }

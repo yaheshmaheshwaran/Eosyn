@@ -79,5 +79,5 @@ if __name__ == '__main__' and sys.argv[1] == 'glow':
     os.makedirs(F + '/glow', exist_ok=True); cv2.imwrite(F + '/glow/0000.png', np.zeros((100, 160, 3), np.uint8))
     def one(k): cv2.imwrite(f'{F}/glow/{k:04d}.png', (cv2.resize(desktop(k, .5), (160, 100), interpolation=cv2.INTER_AREA).clip(0, 1) * 255).astype(np.uint8)); return 1
     import multiprocessing as mp; mp.set_start_method('fork')
-    with ProcessPoolExecutor(4) as p: print(sum(p.map(one, range(440, 1152), chunksize=20)), 'glow pictures')
+    with ProcessPoolExecutor(4) as p: print(sum(p.map(one, range(440, T['frames']), chunksize=20)), 'glow pictures')
 elif __name__ == '__main__': cv2.imwrite(sys.argv[2], (desktop(int(sys.argv[1]), float(sys.argv[3]) if len(sys.argv) > 3 else 1.).clip(0, 1) * 255).astype(np.uint8))

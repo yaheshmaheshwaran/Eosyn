@@ -1,11 +1,12 @@
 """The film's 3D scene. Reads the plan, builds the pages, light, steam and dust around the desk, and renders frames.
-Blender -b --factory-startup -P film.py -- out=<folder> frames=0-1151 [step=1 w=2560 h=1440 spp=48 engine=cycles|eevee png=0]
+Blender -b --factory-startup -P film.py -- out=<folder> frames=0-1223 [step=1 w=2560 h=1440 spp=48 engine=cycles|eevee png=0]
 Frames that exist are skipped, so a stopped render can go on where it was."""
 import os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.dont_write_bytecode = True
 exec(compile(open(HERE + '/desk.py').read(), HERE + '/desk.py', 'exec'))
 import geo
-o_ = dict(out='', frames='0-1151', step='1', w='2560', h='1440', spp='48', engine='cycles', png='0', blur='1', thr='.02', plan=_C + '/plan.npz')
+NF = json.load(open(HERE + '/../timing.json'))['frames']
+o_ = dict(out='', frames=f'0-{NF - 1}', step='1', w='2560', h='1440', spp='48', engine='cycles', png='0', blur='1', thr='.02', plan=_C + '/plan.npz')
 o_.update(a.split('=', 1) for a in sys.argv[sys.argv.index('--') + 1:]); Z = dict(np.load(o_['plan'])); CUE = json.load(open(HERE + '/../timing.json'))['cues']
 SPEC = [p.split('-') for p in o_['frames'].split(',')]; FRAMES = [k for p in SPEC for k in range(int(p[0]), int(p[-1]) + 1, int(o_['step']))]
 EEVEE = o_['engine'] == 'eevee'; ext = 'png' if o_['png'] == '1' else 'exr'; name = lambda k: f"{o_['out']}/{k:04d}.{ext}"
@@ -68,13 +69,16 @@ sd = geo.rad(0); D0 = np.array([-2010., 940., 1390.]); D0 /= np.linalg.norm(D0);
 def towards(k): a, e = AZ0 + rad(float(Z['azim'][k])), rad(float(Z['elev'][k])); return Vector((math.cos(e) * math.cos(a), -math.cos(e) * math.sin(a), math.sin(e)))  # Blender axes
 sl = bpy.data.lights.new('sun', 'SUN'); sun = bpy.data.objects.new('sun', sl); sc.collection.objects.link(sun); sl.angle = rad(1.1)
 # The window it comes through stays where it is, so its shadow moves as the sun climbs. Only the sun sees these shapes.
-S1 = P(60, 20, -60); DF = Vector((D0[0], -D0[1], D0[2])); C0 = S1 + DF * 62; sr = Vector((0, 0, 1)).cross(DF).normalized(); su = DF.cross(sr); bars = bpy.data.collections.new('window'); sc.collection.children.link(bars); dark_ = paint('window dark', (.01, .01, .01), 1)
+S1 = P(60, 20, -60); DF = Vector((D0[0], -D0[1], D0[2])); C0 = S1 + DF * 62; sr = Vector((0, 0, 1)).cross(DF).normalized(); su = DF.cross(sr); bars = bpy.data.collections.new('window'); sc.collection.children.link(bars); dark_ = bpy.data.materials.new('window dark'); dark_.use_nodes = True; t = dark_.node_tree; t.nodes.clear()
+# These shapes stop only light that arrives from the sun's own direction; to every other light they are clear. (Light linking did the same at more than twice the render time.)
+inc, sd_, dt, gt, trn, ot = (t.nodes.new('ShaderNode' + n) for n in ('NewGeometry', 'CombineXYZ', 'VectorMath', 'Math', 'BsdfTransparent', 'OutputMaterial')); dt.operation = 'DOT_PRODUCT'; t.links.new(inc.outputs['Incoming'], dt.inputs[0]); t.links.new(sd_.outputs[0], dt.inputs[1])
+ab = t.nodes.new('ShaderNodeMath'); ab.operation = 'ABSOLUTE'; t.links.new(dt.outputs['Value'], ab.inputs[0]); gt.operation = 'LESS_THAN'; gt.inputs[1].default_value = math.cos(rad(1.2)); t.links.new(ab.outputs[0], gt.inputs[0]); t.links.new(gt.outputs[0], trn.inputs[0]); t.links.new(trn.outputs[0], ot.inputs[0])
 def on_window(p):  # a room point, followed along the resting sun direction to the window
     q = Vector(p) - C0; q = q - DF * q.dot(DF); return np.array([q.dot(sr), q.dot(su)])
 wall_v = lambda x: wv + (x - wx0) * math.tan(wa) * -1
 quads = []
 def quad(name):
-    bm = bmesh.new(); bm.faces.new([bm.verts.new((i, j, 0)) for i, j in ((0, 0), (1, 0), (1, 1), (0, 1))]); o = add(name, bm, dark_); sc.collection.objects.unlink(o); bars.objects.link(o); o.visible_camera = o.visible_glossy = o.visible_diffuse = o.visible_transmission = False; quads.append(o); return o
+    bm = bmesh.new(); bm.faces.new([bm.verts.new((i, j, 0)) for i, j in ((0, 0), (1, 0), (1, 1), (0, 1))]); o = add(name, bm, dark_); sc.collection.objects.unlink(o); bars.objects.link(o); o.visible_camera = o.visible_glossy = o.visible_diffuse = o.visible_transmission = o.visible_volume_scatter = False; quads.append(o); return o
 def put(o, c): o.data.vertices.foreach_set('co', np.array([C0 + sr * float(a) + su * float(b) for a, b in c], 'f').ravel()); o.data.update()
 rect = lambda a0, b0, a1, b1: np.array([(a0, b0), (a1, b0), (a1, b1), (a0, b1)], float)
 mid_, top_ = on_window(P(58, 60, -1.8)), on_window(P(60, wv, 175))[1]
@@ -85,7 +89,6 @@ FLAP = np.array([W_(*p) for p in ((155, 91), (180, 91), (180, 90.6), (153, 64))]
 LAT = [rect(mid_[0] - 13 - .45, -200, mid_[0] - 13 + .45, top_)] + [rect(-200, top_ - k * 12.5 - .45, 200, top_ - k * 12.5 + .45) for k in (1, 2, 3)]
 REST = [rect(mid_[0] + k * 13 - .45, -200, mid_[0] + k * 13 + .45, top_) for k in (-3, -2, 0, 1, 2, 3)] + [rect(-200, top_ - 50 - .45, 200, top_ - 50 + .45)]
 main = [quad(f'pane {i}') for i in range(4)]; extra = [quad(f'pane x{i}') for i in range(len(REST))]; frame_top = quad('frame top'); roof = quad('roof'); quads_ = None
-sun.light_linking.blocker_collection = bars; [bars.objects.link(o) for o in list(sc.objects) if o.type == 'MESH' and o.name not in bars.objects]
 def area(name, at, to, size, size2):
     l = bpy.data.lights.new(name, 'AREA'); l.shape = 'RECTANGLE'; l.size = size * U; l.size_y = size2 * U; o = bpy.data.objects.new(name, l); sc.collection.objects.link(o); o.location = P(*at); o.rotation_euler = (P(*to) - P(*at)).to_track_quat('-Z', 'Y').to_euler(); o.visible_camera = False; return l
 pane = area('pane', (-1750, 1150, 1750), (120, 0, -60), 600, 780); skyl = area('sky', (100, 300, 1000), (60, 0, -100), 900, 700); wash = area('wash', (1150, 520, 760), (760, -115, -60), 800, 700); rim = area('dawn rim', (-520, -60, 170), (40, 40, 0), 90, 150)
@@ -108,12 +111,12 @@ for c in range(2):
     bm = bmesh.new()
     for _ in range(420):
         z = rd.uniform(.007, .018); x, y, h = rd.uniform(-13, 25), rd.uniform(-22, 9), rd.uniform(.4, 18)
-        if -1.5 < x < 14 and y > -14 and h < 11: continue  # never between the lens and the screen
+        if -3 < x < 15 and h < 13: continue  # never between the lens and the screen
         bmesh.ops.create_icosphere(bm, subdivisions=1, radius=z, matrix=Matrix.Translation((x, y, h)))
     o = add(f'dust {c}', bm, mote); o.visible_shadow = False; clouds.append(o)
 
 # ---------------------------------------------------------------- how it is photographed
-vs = sc.view_settings; sc.frame_start, sc.frame_end = 0, 1151; sc.render.fps = 24; sc.render.resolution_x, sc.render.resolution_y = int(o_['w']), int(o_['h']); sc.render.resolution_percentage = 100; sc.render.use_persistent_data = True
+vs = sc.view_settings; sc.frame_start, sc.frame_end = 0, NF - 1; sc.render.fps = 24; sc.render.resolution_x, sc.render.resolution_y = int(o_['w']), int(o_['h']); sc.render.resolution_percentage = 100; sc.render.use_persistent_data = True
 if EEVEE:
     sc.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items] or True else ''; ev = sc.eevee; ev.taa_render_samples = int(o_['spp']); ev.use_shadows = True; ev.use_raytracing = False
 else:
@@ -137,7 +140,7 @@ def keys(k):
     """Positions one frame before and after too, for true motion blur."""
     for f in (k - 1, k, k + 1):
         if f in KEYED: continue
-        KEYED.add(f); j = min(max(f, 0), 1151); M = Matrix.Identity(3)
+        KEYED.add(f); j = min(max(f, 0), NF - 1); M = Matrix.Identity(3)
         for a, d in enumerate((AX[0][j], AX[1][j], AX[2][j])): M[0][a], M[1][a], M[2][a] = d[0], -d[1], d[2]
         q = M.to_quaternion()
         if co.animation_data and q.dot(co.rotation_quaternion) < 0: q.negate()
@@ -145,7 +148,7 @@ def keys(k):
         co.keyframe_insert('location', frame=f); co.keyframe_insert('rotation_quaternion', frame=f); cam.keyframe_insert('lens', frame=f); cam.dof.keyframe_insert('focus_distance', frame=f)
         a = float(Z['lid'][j]); v0, h0 = geo.hinge(a); hinge.matrix_world = Matrix.Translation(P(0, v0, h0)) @ Matrix.Rotation(rad(90 - a), 4, 'X') @ Matrix.Translation(Vector((0, LIDH * U, 0))); hinge.keyframe_insert('location', frame=f); hinge.keyframe_insert('rotation_euler', frame=f)
         for i, o in enumerate(pages):
-            if not (Z['show'][j, i] or Z['show'][min(j + 1, 1151), i] or Z['show'][max(j - 1, 0), i]): continue
+            if not (Z['show'][j, i] or Z['show'][min(j + 1, NF - 1), i] or Z['show'][max(j - 1, 0), i]): continue
             o.location = B(Z['pos'][j, i]); x, y, z, w = Z['quat'][j, i]; o.rotation_quaternion = (w, x, y, z); s = float(Z['size'][j, i]); o.scale = (s, s, s)
             for p in ('location', 'rotation_quaternion', 'scale'): o.keyframe_insert(p, frame=f)
             for n_, b in enumerate(o.data.shape_keys.key_blocks[1:]): b.value = float(np.clip(Z['bend'][j, i, n_], -10, 10)); b.keyframe_insert('value', frame=f)
@@ -153,7 +156,7 @@ NIGHT, DAWN, GOLD, DAY = (.46, .62, 1.), (1., .47, .20), (1., .72, .44), (1., .9
 def state(k):
     """Everything that changes slowly, set once for each frame."""
     for i, o in enumerate(pages): o.hide_render = not bool(Z['show'][k, i])
-    day, el, on_ = float(Z['day'][k]), float(Z['elev'][k]), float(Z['sun'][k]); d = towards(k); sun.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
+    day, el, on_ = float(Z['day'][k]), float(Z['elev'][k]), float(Z['sun'][k]); d = towards(k); sun.hide_render = on_ <= 0; [setattr(o, 'hide_render', on_ <= 0) for o in quads]; [setattr(sd_.inputs[i], 'default_value', d[i]) for i in range(3)]; sun.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
     sl.color = mix(DAWN, GOLD, smooth((el - 5.5) / 8)) if el < 14 else mix(GOLD, DAY, smooth((el - 14) / 16)); sl.energy = 6.6 * on_
     c = mix(NIGHT, (.985, .99, 1.), smooth(day * 1.25)); q = .07 + .93 * day ** 1.35
     pane.energy = 144000 * (.20 + .80 * day ** 1.3); pane.color = c; skyl.energy = 4200 * q; skyl.color = mix(NIGHT, (.94, .97, 1.), smooth(day * 1.2)); wash.energy = 28000 * (.10 + .90 * day ** 1.5); wash.color = c; rim.energy = 30000 * (1 - smooth(day / .5)); rim.color = (.42, .60, 1.)
@@ -168,10 +171,22 @@ def state(k):
         p = f'{_C}/glow/{k:04d}.png' if k >= 440 else f'{_C}/glow/0000.png'
         if glow.image.filepath != p: glow.image.filepath = p; glow.image.reload()
     if not EEVEE: cy.seed = k
+import OpenImageIO as oiio
+def pack(p):
+    """Keeps only what the finish needs (the picture and the screen mask): a tenth of the size."""
+    got = {}; i = 0; f = oiio.ImageInput.open(p)
+    while f.seek_subimage(i, 0):
+        q = f.spec(); d = f.read_image(i, 0, 0, q.nchannels, 'float').reshape(q.height, q.width, q.nchannels); i += 1
+        for n_, c in enumerate(q.channelnames): got[(str(q.getattribute('name') or '') + '.' + c)] = d[..., n_]
+    f.close(); g = lambda *e: next(v for n_, v in got.items() if n_.endswith(e[0]) and all(x in n_ for x in e[1:]))
+    out = np.dstack([g('.R', 'Combined'), g('.G', 'Combined'), g('.B', 'Combined'), g('X', 'screen')]).astype(np.float16)
+    s = oiio.ImageSpec(out.shape[1], out.shape[0], 4, 'half'); s.channelnames = ('Combined.R', 'Combined.G', 'Combined.B', 'screen.X'); s.attribute('compression', 'dwaa:45'); w = oiio.ImageOutput.create('x.exr')
+    if not (w.open(p + 'k', s) and w.write_image(out) and w.close()): raise RuntimeError('could not pack ' + p + ' ' + w.geterror())
+    os.replace(p + 'k', p)
 hinge.matrix_world = Matrix.Identity(4)
 t0 = time.time()
 for n_, k in enumerate(TODO):
     st_ = os.statvfs(_C)
     if st_.f_bavail * st_.f_frsize < 3e9: print('Error: less than 3 GB free, stopped'); break
-    t1 = time.time(); keys(k); state(k); sc.frame_set(k); tmp = name(k)[:-4] + '.part'; sc.render.filepath = tmp; sc.render.use_file_extension = False; bpy.ops.render.render(write_still=True); os.replace(tmp, name(k)); print(f'FRAME {k} {time.time() - t1:.1f}s', flush=True)
+    t1 = time.time(); keys(k); state(k); sc.frame_set(k); tmp = name(k)[:-4] + '.part'; sc.render.filepath = tmp; sc.render.use_file_extension = False; bpy.ops.render.render(write_still=True); pack(tmp) if ext == 'exr' else None; os.replace(tmp, name(k)); print(f'FRAME {k} {time.time() - t1:.1f}s', flush=True)
 print(f'POINTS {len(TODO)} frames in {time.time() - t0:.0f}s')

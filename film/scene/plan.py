@@ -33,26 +33,30 @@ SHOTS = [  # seconds, eye, target, lens, focus point, aperture (em)
     (28.6, g(530, 585) + side(9, 70), g(530, 585), 50, g(600, 600), 1.0),
     (31.2, g(548, 622) + side(14, 66), g(548, 622), 50, g(620, 640), 1.0),
     (32.7, g(790, 590) + side(24, 66), g(790, 590), 50, g(760, 620), 1.0),
-    (34.0, (110, 74, 40), (106, -4, 15), 50, (115, 9, 8), 1.6),
-    (35.2, (101, 88, 50), (92, -10, 24), 48, (115, 6, 9), 1.6),
-    (36.2, (82, 112, 64), g(860, 430), 46, g(1000, 420), 1.3),
+    (33.6, (110, 76, 41), (105, -5, 16), 50, (115, 9, 8), 1.6),
+    (34.8, (87, 109, 60), (78, -12, 30), 47, (115, 6, 9), 1.4),
+    (35.9, (85, 113, 63), (75.5, -12.5, 31), 46, g(1000, 420), 1.3),
     (37.6, g(720, 450) + side(6, 138), g(720, 450), 46, g(720, 450), 1.2),
     (39.0, g(720, 450) + side(4, 146), g(720, 445), 46, g(720, 450), 1.2),
     (42.2, (47, 268, 98), (44, -60, 62), 37, (50, -20, 40), 1.2),
     (45.0, (44, 318, 104), (40, -80, 70), 35, (30, -80, 60), 1.0),
-    (48.0, (43, 330, 105), (39, -82, 71), 35, (20, -100, 90), .9)]
+    (48.0, (43, 330, 105), (39, -82, 71), 35, (20, -100, 90), .9),
+    (51.0, (42.4, 337, 106), (38.6, -82, 71.6), 35, (20, -100, 90), .9)]
 eye, tgt, foc = (curve([(s[0], s[i]) for s in SHOTS]) for i in (1, 2, 4)); lens = np.exp(curve([(s[0], np.log(s[3])) for s in SHOTS]))[:, 0]; ap = curve([(s[0], s[5]) for s in SHOTS])[:, 0]
 # focus pulls are quicker than the camera
 def pull(a, b, p0, p1): global foc; k = sm5(t, a, b)[:, None]; return p0 * (1 - k) + p1 * k
-m = (t > 32.4) & (t < 37); mug = np.array([115., 11., 7.]); k1, k2 = sm5(t, 32.7, 33.7)[:, None], sm5(t, 34.7, 35.6)[:, None]
+m = (t > 32.4) & (t < 37); mug = np.array([115., 11., 7.]); k1, k2 = sm5(t, 32.5, 33.3)[:, None], sm5(t, 33.7, 34.5)[:, None]
 foc = np.where(m[:, None], (foc * (1 - k1) + mug * k1) * (1 - k2) + glass(1030, 380) * k2, foc)
 d0 = np.linalg.norm(eye - tgt, axis=1)
-breath = gaussian_filter1d(rng.normal(size=(N + 200, 6)), 26, axis=0)[100:-100]; breath /= breath.std(0)
+breath = gaussian_filter1d(np.concatenate([rng.normal(size=(1352, 6)), np.random.default_rng(12).normal(size=(N - 1152, 6))]), 26, axis=0)[100:-100]; breath /= breath[:1152].std(0)  # a longer film keeps the same storm
 eye = eye + breath[:, :3] * (d0 * .0011)[:, None]; tgt = tgt + breath[:, 3:] * (d0 * .0009)[:, None]
 hit = lambda c, a, w=9.: np.where(f >= c, a * np.exp(-(f - c) / 4.5) * np.sin((f - c) / w * 2 * np.pi), 0)  # the desk trembles when a page lands
 tgt[:, 2] += hit(C['first_page'], .32); eye[:, 2] += hit(C['first_page'], .05) + hit(C['last_in'], .12)
 roll = rad(gaussian_filter1d(np.interp(t, [0, 3, 6, 11, 15, 20, 24, 48], [-2.2, -1.2, 1.6, 1.2, -.6, 0, 0, 0]), 14))
 
+# the glass is seen from an angle, so its lines would lean: the camera tilts its head to keep them level enough to read
+def lean(r): A = look(eye, tgt, r); d = np.array([1., 0, 0]); c = -((eye - tgt) * A[2]).sum(1); q = tgt + d * 2 - eye; p = tgt - d * 2 - eye; X = lambda v, a: (v * A[a]).sum(1) / -(v * A[2]).sum(1); return np.degrees(np.arctan2(X(q, 1) - X(p, 1), X(q, 0) - X(p, 0)))
+l0, l1 = lean(roll), lean(roll + .01); fix = -l0 / ((l1 - l0) / .01); roll = roll + gaussian_filter1d(fix * .85 * sm(t, 21.8, 24) * (1 - sm(t, 32.2, 33.6)), 8); print('lean of the glass (deg) at 25, 27, 29, 31, 32 s: before', l0[[600, 648, 696, 744, 768]].round(1), 'after', lean(roll)[[600, 648, 696, 744, 768]].round(1))
 # ------------------------------------------------ lid
 lid = -90 + (LID + 90) * sm5(f, C['lid_start'], C['lid_end']); lid += 1.1 * np.exp(-np.clip(f - C['lid_end'] + 6, 0, None) / 6) * np.sin(np.clip(f - C['lid_end'] + 6, 0, None) / 5.) * (f > C['lid_end'] - 6)
 
@@ -112,7 +116,7 @@ for i in range(n):
 rows = [(792 + 148, 128), (792 + 148, 285), (792 + 148, 424), (792 + 148, 562), (792 + 148, 690)]; seat = [rows[j % 5] for j in range(30)]; seat[29] = (520, 222)
 for j in range(30):
     a = arrive[j]
-    for i, off in ((j, 0), (30 + j, 0)):
+    for i, off in ((j, 0),):  # exactly thirty pages fly into the app
         late = i >= 30; go = max(C['lift'] - 4, a - 40) if not late else C['lift'] - 8 + (j % 8); go = min(go, a - 34); L = a - go; k = np.clip((f - go) / L, 0, 1)
         end = glass(WIN[0] + seat[j][0], WIN[1] + seat[j][1], LID, .12 + (.05 if late else 0)); start = P0[go, i]; v0 = (P0[go + 1, i] - P0[go - 1, i]) / 2 * L
         sd_ = 1. if start[0] > 50 + 30 * np.sin(j * 2.4) else -1.; lift = np.array([sd_ * (70 + 26 * np.sin(j * 1.9)), 26 + 16 * np.cos(j * 1.7), 58 + 26 * np.sin(j * 1.1)]); c1 = start + v0 / 3 + lift * np.array([.5, .2, .8]); c2 = end + n26 * 58 + np.array([sd_ * (46 + 14 * np.sin(j * 2.4)), 0, 24 + 16 * np.cos(j * 3.1)])
@@ -126,8 +130,8 @@ for j in range(30):
         w1 = (400 if j < 29 else 480) * PT * (.74 if j < 29 else 1); size[:, i] = 1 + (w1 / PW - 1) * sm(k, .28, .97)
         swirl = np.sin(np.pi * k); b = np.stack([7 * swirl * np.sin(9 * k + j), 5 * swirl * np.cos(7 * k + j), 6 * swirl * np.sin(5 * k + j * 2), 3.4 * swirl * np.sin(12 * k)], 1); bend[:, i] = np.where(on[:, None], b + B0[go, i] * (1 - sm(k, 0, .4))[:, None], B0[:, i])
         show[:, i] = f <= a
-for i in range(60, n): show[:, i] &= (land[i] - warp < 6.) & (f < C['lift'] + 40)
-for i in range(60, n):  # a breath of air takes them out of the picture, left and right
+for i in range(30, n): show[:, i] &= (land[i] - warp < 6.) & (f < C['lift'] + 40)
+for i in range(30, n):  # a breath of air takes them out of the picture, left and right
     go = C['lift'] - 10 + (i * 7) % 13; k = np.clip((f - go) / 30, 0, None); s = 1. if P0[go, i, 0] > 50 else -1.; g_ = (k ** 2 * (1 + .25 * k))[:, None]; on = f >= go
     pos[:, i] = np.where(on[:, None], P0[go, i] + g_ * np.array([s * (330 + 60 * np.sin(i)), 34 * np.cos(i * 1.7), 150 + 60 * np.sin(i * 2.3)]), P0[:, i])
     tw = Rot.from_rotvec(np.outer(np.clip(k, 0, 2) ** 1.6, [1.1 * np.sin(i), -s * 1.9, .9 * np.cos(i)])); quat[:, i] = np.where(on[:, None], (tw * R0[i][go]).as_quat(), R0[i].as_quat()); kk = np.clip(k, 0, 1); bend[:, i] = np.where(on[:, None], B0[go, i] + np.stack([6 * kk, -4 * kk * np.cos(i), 5 * kk * np.sin(i), 2.5 * kk * np.sin(5 * k)], 1), B0[:, i])
